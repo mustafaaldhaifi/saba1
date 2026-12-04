@@ -8,7 +8,7 @@ function keyFor(key: string, activityId: string): string {
   return `saba1:activity:${encodeURIComponent(activityId)}:${key}`;
 }
 
-/** Keeps existing string-based cache callers while isolating and validating every entry. */
+/** Keeps values in their original format under activity-specific keys. */
 export const activityStorage = {
   getItem(key: string): string | null {
     const activityId = currentActivityId();
@@ -29,16 +29,19 @@ export const activityStorage = {
     if (raw === null) return null;
     try {
       const entry: unknown = JSON.parse(raw);
-      if (entry && typeof entry === 'object' && 'activityId' in entry && 'value' in entry &&
-          entry.activityId === activityId && typeof entry.value === 'string') {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry) &&
+          Object.keys(entry).length === 2 && 'activityId' in entry && 'value' in entry &&
+          typeof entry.value === 'string') {
+        if (entry.activityId !== activityId) return null;
+        localStorage.setItem(keyFor(key, activityId), entry.value);
         return entry.value;
       }
-    } catch { /* Corrupt entries are cache misses. */ }
-    return null;
+    } catch { /* Plain strings and existing JSON data are already in the expected format. */ }
+    return raw;
   },
   setItem(key: string, value: string): void {
     const activityId = currentActivityId();
-    localStorage.setItem(keyFor(key, activityId), JSON.stringify({ activityId, value: String(value) }));
+    localStorage.setItem(keyFor(key, activityId), String(value));
   },
   removeItem(key: string): void {
     const activityId = currentActivityId();
