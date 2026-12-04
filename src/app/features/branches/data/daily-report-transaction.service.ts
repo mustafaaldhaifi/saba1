@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, Firestore, runTransaction, serverTimestamp, Timestamp, WriteBatch } from 'firebase/firestore';
 
@@ -9,12 +10,12 @@ export type DailyReportDraftRow = any;
 export class DailyReportTransactionService {
   /** Queues both cache-invalidation markers written after a daily report save. */
   queueUpdateMarkers(batch: WriteBatch, database: Firestore, branchId: string, typeId: string, updateId: string, reportDate: Timestamp | undefined): void {
-    batch.update(doc(database, 'dailyReportsUpdates', updateId), { updatedAt: Timestamp.now() });
-    batch.set(doc(database, 'latestReportUpdate', `${branchId}_${typeId}`), {
+    batch.update(doc(database, 'dailyReportsUpdates', updateId), withActivityId({ updatedAt: Timestamp.now() }));
+    batch.set(doc(database, 'latestReportUpdate', `${branchId}_${typeId}`), withActivityId({
       branchId,
       typeId,
       updatedAt: reportDate
-    }, { merge: true });
+    }), { merge: true });
   }
 
   /**
@@ -26,11 +27,11 @@ export class DailyReportTransactionService {
     // STEP 1: Saudi report dates use UTC+3 throughout the existing branch workflow.
     const reportDate = new Date((date?.toMillis() ?? Date.now()) + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
     batch.set(doc(database, 'dailyReportsDates', `${branchId}_${typeId}_${reportDate}`),
-      { branchId, typeId, date, createdAt: serverTimestamp() });
+      withActivityId({ branchId, typeId, date, createdAt: serverTimestamp() }));
     // STEP 2: The report marker exists only if every row saves successfully.
     rows.forEach(item => {
       const { productName, ...report } = item;
-      batch.set(doc(collection(database, 'dailyReports')), { ...report, branchId, typeId, date, createdAt: Timestamp.now() });
+      batch.set(doc(collection(database, 'dailyReports')), withActivityId({ ...report, branchId, typeId, date, createdAt: Timestamp.now() }));
     });
   }
 
@@ -61,8 +62,8 @@ export class DailyReportTransactionService {
       const expiresAt = data?.['expiresAt']?.toMillis?.();
       if (!savedAt || !expiresAt || savedAt > expiresAt) return;
       // STEP 3: A concurrent expiry may already have restored the same ban.
-      transaction.update(attemptRef, { status: 'used', closedAt: serverTimestamp() });
-      if (branch.data()?.['ban'] === source.data()?.['message']) transaction.update(branchRef, { ban: null });
+      transaction.update(attemptRef, withActivityId({ status: 'used', closedAt: serverTimestamp() }));
+      if (branch.data()?.['ban'] === source.data()?.['message']) transaction.update(branchRef, withActivityId({ ban: null }));
     });
   }
 
@@ -100,10 +101,10 @@ export class DailyReportTransactionService {
   queueMonthlySummaries(batch: WriteBatch, database: Firestore, branchId: string, rows: DailyReportDraftRow[], date: Date): void {
     const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     const day = String(date.getDate()).padStart(2, '0');
-    rows.forEach(item => batch.set(doc(database, 'product_monthly_summaries', `${branchId}_${month}_${item.productId}`), {
+    rows.forEach(item => batch.set(doc(database, 'product_monthly_summaries', `${branchId}_${month}_${item.productId}`), withActivityId({
       branchId, productId: item.productId, month,
       [`days.${day}`]: { openingStock: Number(item.openingStockQnt || 0), received: Number(item.recieved || 0), add: Number(item.add || 0), sales: Number(item.sales || 0), staffMeal: Number(item.staffMeal || 0), transfer: Number(item.transfer || 0), directTransfer: Number(item.directTransfer || item.directTransfere || 0), damaged: Number(item.dameged || 0), canceled: Number(item.canceled || 0), freeIncrease: Number(item.freeIncrease || 0), closeStock: Number(item.closeStock || 0) },
       updatedAt: Timestamp.now()
-    }, { merge: true }));
+    }), { merge: true }));
   }
 }

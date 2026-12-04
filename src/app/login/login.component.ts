@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { LoginAccountsService } from '../core/auth/login-accounts.service';
 import { authErrorMessage } from '../core/auth/auth-errors';
+import { activityPath } from '../core/activity-context';
 
 @Component({
   selector: 'app-login', standalone: true, imports: [CommonModule, FormsModule],
@@ -54,7 +55,7 @@ export class LoginComponent implements OnInit {
     this.isSubmitting = true;
     try {
       const user = await this.auth.login(this.selectedOption, this.password, this.rememberMe);
-      await this.router.navigate([this.auth.homeRoute(user)]);
+      await this.router.navigateByUrl(activityPath(this.auth.isAdmin(user) ? 'dashboard' : 'branch', window.location.pathname));
       this.password = '';
     } catch (error) {
       this.errorMessage = authErrorMessage(error);

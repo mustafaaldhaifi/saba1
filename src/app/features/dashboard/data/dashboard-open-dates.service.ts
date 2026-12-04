@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, deleteDoc, doc, getDocs, query, runTransaction, Timestamp, where } from 'firebase/firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
@@ -57,7 +58,7 @@ export class DashboardOpenDatesService {
     if (this.citySpecificTypeIds.has(typeId)) data.city = city;
     await runTransaction(this.firebase.db, async transaction => {
       if ((await transaction.get(reference)).exists()) throw new Error('هذا التاريخ مضاف مسبقًا لنفس النوع والمدينة.');
-      transaction.set(reference, data);
+      transaction.set(reference, withActivityId(data));
     });
     return { id: reference.id, createdAt: data.createdAt };
   }

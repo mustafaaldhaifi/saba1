@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
@@ -35,9 +36,9 @@ export class DashboardSettingsService {
     const currentValue = snapshot.exists() && snapshot.data()['isOpen'] === true;
     const nextValue = !currentValue;
     if (snapshot.exists()) {
-      await updateDoc(reference, { isOpen: nextValue, updatedAt: serverTimestamp() });
+      await updateDoc(reference, withActivityId({ isOpen: nextValue, updatedAt: serverTimestamp() }));
     } else {
-      await setDoc(reference, { isOpen: nextValue, createdAt: serverTimestamp() });
+      await setDoc(reference, withActivityId({ isOpen: nextValue, createdAt: serverTimestamp() }));
     }
     return nextValue;
   }
@@ -48,7 +49,7 @@ export class DashboardSettingsService {
     const nextTypeIds = typeIds.includes(typeId)
       ? typeIds.filter(id => id !== typeId)
       : [...typeIds, typeId];
-    await setDoc(doc(this.firebase.db, 'settings', 'allowableEdits'), { typeIds: nextTypeIds }, { merge: true });
+    await setDoc(doc(this.firebase.db, 'settings', 'allowableEdits'), withActivityId({ typeIds: nextTypeIds }), { merge: true });
     return nextTypeIds;
   }
 }

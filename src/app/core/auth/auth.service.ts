@@ -8,6 +8,7 @@ import {
 import { BehaviorSubject } from 'rxjs';
 import { FirebaseAppService } from '../firebase/firebase-app.service';
 import { ACCOUNT_EMAIL_DOMAIN, homeRouteFor, isAdminUser } from './auth-policy';
+import { activityPath } from '../activity-context';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService implements OnDestroy {
@@ -39,12 +40,12 @@ export class AuthService implements OnDestroy {
         resolve();
         if (previousUser && user && previousUser.uid !== user.uid) {
           this.clearSessionCache();
-          void this.router.navigate([this.homeRoute(user)]).then(() => window.location.reload());
+          void this.router.navigateByUrl(this.homeRoute(user)).then(() => window.location.reload());
         }
         // Includes logout in another tab; initial restoration must not redirect.
         if (previousUser && !user && !this.signingOut) {
           this.clearSessionCache();
-          void this.router.navigate(['/login']).then(() => window.location.reload());
+          void this.router.navigateByUrl(activityPath('login', this.router.url)).then(() => window.location.reload());
         }
       }, error => {
         this.state.next(null);
@@ -61,7 +62,7 @@ export class AuthService implements OnDestroy {
   }
 
   isAdmin(user: User | null): boolean { return isAdminUser(user); }
-  homeRoute(user: User): '/dashboard' | '/branch' { return homeRouteFor(user); }
+  homeRoute(user: User, currentPath = this.router.url): string { return activityPath(homeRouteFor(user), currentPath); }
 
   async login(accountName: string, password: string, rememberMe = true): Promise<User> {
     if (!this.auth) throw new Error('Authentication requires a browser.');
@@ -85,7 +86,7 @@ export class AuthService implements OnDestroy {
       await signOut(this.auth);
       this.state.next(null);
       this.clearSessionCache();
-      await this.router.navigate(['/login']);
+      await this.router.navigateByUrl(activityPath('login', this.router.url));
       // Legacy data services retain caches in memory until a full reload.
       window.location.reload();
     } finally { this.signingOut = false; }

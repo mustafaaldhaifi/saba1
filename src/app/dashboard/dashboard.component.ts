@@ -1,3 +1,4 @@
+import { withActivityId } from '../core/activity-context';
 
 
 import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
@@ -131,9 +132,9 @@ export class DashboardComponent implements OnInit {
       // ✅ Corrected document path for updating 
       const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
 
-      batch.update(docRef2, {
+      batch.update(docRef2, withActivityId({
         updatedAt: Timestamp.now(),
-      });
+      }));
 
       if (orderId) {
         batch.delete(doc(this.apiService.db, collectionNames.orders, orderId));
@@ -350,9 +351,9 @@ export class DashboardComponent implements OnInit {
     // 3. Add update operations to the batch
     snapshot.docs.forEach((doc) => {
       const docRef = doc.ref; // Reference to the document
-      batch.update(docRef, {
+      batch.update(docRef, withActivityId({
         createdAt: Timestamp.fromDate(new Date("2025-04-07")) // Your new date
-      });
+      }));
     });
 
     const q1 = query(collection(db, "orders"),
@@ -366,9 +367,9 @@ export class DashboardComponent implements OnInit {
     // 3. Add update operations to the batch
     snapshot1.docs.forEach((doc) => {
       const docRef = doc.ref; // Reference to the document
-      batch.update(docRef, {
+      batch.update(docRef, withActivityId({
         createdAt: Timestamp.fromDate(new Date("2025-04-07")) // Your new date
-      });
+      }));
     });
 
     // 4. Commit the batch
@@ -650,9 +651,9 @@ export class DashboardComponent implements OnInit {
     );
 
     try {
-      await updateDoc(ref, {
+      await updateDoc(ref, withActivityId({
         createdAt: newTimestamp
-      });
+      }));
       console.log(`✅ Updated createdAt for ${item.id}`);
     } catch (error) {
       console.error(`❌ Error updating document ${item.id}:`, error);
@@ -1165,7 +1166,7 @@ export class DashboardComponent implements OnInit {
         console.log(dataWithoutId);
 
         const summaryRef = doc(collection(this.apiService.db, collectionNames.products)); // Auto-generated ID
-        batch.set(summaryRef, dataWithoutId);
+        batch.set(summaryRef, withActivityId(dataWithoutId));
       });
 
       // 3. COMMIT the batch
@@ -1197,9 +1198,9 @@ export class DashboardComponent implements OnInit {
       // ✅ Corrected document path for updating 
       const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
 
-      batch.update(docRef2, {
+      batch.update(docRef2, withActivityId({
         updatedAt: Timestamp.now(),
-      });
+      }));
       // First process all orders deletions
       for (const element of ordersGroupedToDelete) {
         for (const order of element.orders) {

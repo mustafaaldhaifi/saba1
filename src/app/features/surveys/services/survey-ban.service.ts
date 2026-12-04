@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
@@ -28,9 +29,9 @@ export class SurveyBanService {
       // STEP 2: A historical record prevents the same event from re-banning after an administrator clears it.
       if (typeof current === 'string') return current;
       if (history.exists()) return null;
-      if (!item.exists()) transaction.set(itemRef, { type: 'survey', title });
-      transaction.update(branchRef, { ban: message });
-      transaction.set(historyRef, { branchId, banItemId: itemId, message, bannedAt: serverTimestamp() });
+      if (!item.exists()) transaction.set(itemRef, withActivityId({ type: 'survey', title }));
+      transaction.update(branchRef, withActivityId({ ban: message }));
+      transaction.set(historyRef, withActivityId({ branchId, banItemId: itemId, message, bannedAt: serverTimestamp() }));
       return message;
     });
   }

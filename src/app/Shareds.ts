@@ -1,4 +1,5 @@
 export const collectionNames = {
+    activities: 'activities',
     settings: 'settings',
     orders: 'orders',
     openDates: 'openDates',

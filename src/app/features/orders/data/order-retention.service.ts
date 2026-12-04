@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, getDocs, query, Timestamp, where, writeBatch } from 'firebase/firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
@@ -26,7 +27,7 @@ export class OrderRetentionService {
     const retained = groups.slice(0, 4);
     const expired = groups.slice(4);
     const batch = writeBatch(this.firebase.db);
-    batch.update(doc(this.firebase.db, 'orderUpdates', updateId), { updatedAt: Timestamp.now() });
+    batch.update(doc(this.firebase.db, 'orderUpdates', updateId), withActivityId({ updatedAt: Timestamp.now() }));
 
     for (const group of expired) {
       for (const order of group.orders) {

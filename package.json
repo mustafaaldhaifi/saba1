@@ -7,6 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "migrate:activities": "node scripts/migrate-activities.mjs",
     "serve:ssr:saba1": "node dist/saba1/server/server.mjs"
   },
   "private": true,
@@ -24,6 +25,7 @@
     "bootstrap": "^5.3.5",
     "express": "^4.18.2",
     "firebase": "^11.5.0",
+    "firebase-admin": "^14.5.1",
     "html2canvas": "^1.4.1",
     "jspdf": "^3.0.1",
     "jspdf-autotable": "^5.0.2",

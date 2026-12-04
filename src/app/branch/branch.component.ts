@@ -1,3 +1,4 @@
+import { withActivityId } from '../core/activity-context';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, ElementRef, HostListener, inject, Inject, PLATFORM_ID, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -703,9 +704,9 @@ export class BranchComponent {
     // ✅ Corrected document path for updating 
     const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
 
-    batch.update(docRef2, {
+    batch.update(docRef2, withActivityId({
       updatedAt: Timestamp.now(),
-    });
+    }));
 
 
     for (const element of this.ordersToUpdate) {
@@ -716,7 +717,7 @@ export class BranchComponent {
 
       try {
         // Add the update operation to the batch
-        batch.update(productRef, updatedData);
+        batch.update(productRef, withActivityId(updatedData));
         // Find the index of the selected order
         const orderIndex = this.preOrders.findIndex(
           (order: any) => order.id === this.selectedPreOrder.id
@@ -743,7 +744,7 @@ export class BranchComponent {
         status: '1',
         updatedFromUser: serverTimestamp(),
       };
-      batch.update(orderRef, s)
+      batch.update(orderRef, withActivityId(s))
       // STEP 3: Only a committed batch completes the order and clears its draft.
       await batch.commit();
       this.ordersToUpdate = [];
@@ -789,7 +790,7 @@ export class BranchComponent {
       this.ordersToAdd.forEach((element: any) => {
 
         const orderRef = doc(collection(this.apiService.db, collectionNames.branchesOrders)); // Auto-generate ID
-        batch.set(orderRef, {
+        batch.set(orderRef, withActivityId({
           branchId: this.branch.id,
           productId: element.productId,
           typeId: this.selectedType.id,
@@ -799,27 +800,27 @@ export class BranchComponent {
 
           status: '0',
           createdAt: this.selectedDate // Better than manual timestamp
-        });
+        }));
       });
 
       if (newProducts === false) {
         // ✅ Corrected document path for updating 
         const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
 
-        batch.update(docRef2, {
+        batch.update(docRef2, withActivityId({
           updatedAt: Timestamp.now(),
-        });
+        }));
 
         // 2. Add the summary document
         const summaryRef = doc(collection(this.apiService.db, collectionNames.orders));
-        batch.set(summaryRef, {
+        batch.set(summaryRef, withActivityId({
           status: 0,
           branchId: this.branch.id,
           city: this.branch.data.city,
           typeId: this.selectedType.id,
           // qntNumber: this.ordersToAdd.length,
           createdAt: this.selectedDate // Server-side timestamp
-        });
+        }));
       }
 
 
@@ -2017,7 +2018,7 @@ isChangeStatus2(): boolean {
 
     const tempRef = doc(this.apiService.db, 'temp', 'serverTime');
     const serverTimestamp = Timestamp.now();
-    await setDoc(tempRef, { serverTime: serverTimestamp });
+    await setDoc(tempRef, withActivityId({ serverTime: serverTimestamp }));
     const tempSnap = await getDoc(tempRef);
     const serverDate = tempSnap.data()?.['serverTime']?.toDate?.();
     const itemToDelete = this.getItemsInPreviousMonthFromServer(this.dailyReportsDates1, serverDate)
@@ -3348,7 +3349,7 @@ isChangeStatus2(): boolean {
     items.forEach((item: any) => {
       const productMonthlyRef = doc(this.apiService.db, "product_monthly_summaries", `${this.branch.id}_${monthKey}_${item.productId}`);
 
-      batch.set(productMonthlyRef, {
+      batch.set(productMonthlyRef, withActivityId({
         branchId: this.branch.id,
         productId: item.productId,
         month: monthKey,
@@ -3365,7 +3366,7 @@ isChangeStatus2(): boolean {
           freeIncrease: Number(item.freeIncrease || 0),
           closeStock: Number(item.closeStock || 0)
         }
-      }, { merge: true });
+      }), { merge: true });
     });
   }
 
@@ -3471,10 +3472,10 @@ isChangeStatus2(): boolean {
             // إذا تم إدخال وجبة موظف لأي منتج تابع لهذه القاعدة، يتم إضافة التحديث للـ Batch
             if (hasProductUpdates && rule.id) {
               const quotaDocRef = doc(this.apiService.db, 'column_constraints', rule.id);
-              batch.update(quotaDocRef, {
+              batch.update(quotaDocRef, withActivityId({
                 products: updatedProducts,
                 updateAt: new Date().toISOString() // تحديث تاريخ المستند العام أيضاً
-              });
+              }));
             }
 
           }
@@ -3485,10 +3486,10 @@ isChangeStatus2(): boolean {
       openStockToUpdate.forEach((item: any) => {
         if (item.openingStockId) {
           const docRef2 = doc(this.apiService.db, collectionNames.openingStock, item.openingStockId);
-          batch.update(docRef2, {
+          batch.update(docRef2, withActivityId({
             updatedAt: Timestamp.now(),
             openingStockQnt: item.closeStock
-          });
+          }));
         }
 
       })
@@ -3521,7 +3522,7 @@ isChangeStatus2(): boolean {
       openStockToAdd.forEach((item: any) => {
         const summaryRef = doc(this.apiService.db, collectionNames.openingStock,
           `${this.branch.id}_${this.selectedType.id}_${item.productId}`);
-        batch.set(summaryRef, item);
+        batch.set(summaryRef, withActivityId(item));
       })
       // }
 
@@ -4605,7 +4606,7 @@ isChangeStatus2(): boolean {
 
     try {
       const docRef2 = doc(this.apiService.db, collectionNames.dailyReportsUpdates, this.dailyReportUpdates.id);
-      batch.update(docRef2, { updatedAt: Timestamp.now() });
+      batch.update(docRef2, withActivityId({ updatedAt: Timestamp.now() }));
       ////
       for (const element of this.orderDailyToUpdate) {
         // تحديث المنتجات الفرعية
@@ -4620,17 +4621,17 @@ isChangeStatus2(): boolean {
 
             if (dailyReportId) {
               const docRef = doc(this.apiService.db, collectionNames.dailyReports, dailyReportId);
-              batch1.update(docRef, updatedSubProduct);
+              batch1.update(docRef, withActivityId(updatedSubProduct));
             } else {
               const docRef = doc(collection(this.apiService.db, collectionNames.dailyReports)); // توليد doc ID تلقائي
-              batch1.set(docRef, {
+              batch1.set(docRef, withActivityId({
                 ...updatedSubProduct,
                 branchId: this.branch.id,
                 typeId: this.selectedType.id,
                 date: Timestamp.fromDate(this.dateToAddInDaily!),
                 createdAt: Timestamp.now()
 
-              });
+              }));
             }
 
           }
@@ -4658,7 +4659,7 @@ isChangeStatus2(): boolean {
         } else {
         }
 
-        batch1.update(parentDocRef, updatedParentProduct);
+        batch1.update(parentDocRef, withActivityId(updatedParentProduct));
 
         const parentDocSnap1 = await getDoc(parentDocRef);
 
@@ -4691,18 +4692,18 @@ isChangeStatus2(): boolean {
           const newDate = firestoreTimestamp.toDate();
 
           if (newDate >= existingDate) {
-            batch1.set(latestUpdateRef, {
+            batch1.set(latestUpdateRef, withActivityId({
               branchId: this.branch.id,
               typeId: this.selectedType.id,
               updatedAt: firestoreTimestamp,
-            }, { merge: true });
+            }), { merge: true });
           }
         } else {
-          batch1.set(latestUpdateRef, {
+          batch1.set(latestUpdateRef, withActivityId({
             branchId: this.branch.id,
             typeId: this.selectedType.id,
             updatedAt: firestoreTimestamp,
-          }, { merge: true });
+          }), { merge: true });
         }
       } catch (e) {
         console.error("Error updating latestReportUpdate in saveChangesDaily:", e);
@@ -4782,16 +4783,16 @@ isChangeStatus2(): boolean {
             updateData.dameged = dameged;
             updateData.add = add;
           }
-          batch.update(docRef1, updateData);
+          batch.update(docRef1, withActivityId(updateData));
           fcloseStock = closeStock
         }
 
         if (element.openingStockId && element.openingStockId != -1) {
           const docRef3 = doc(this.apiService.db, collectionNames.openingStock, element.openingStockId);
-          batch.update(docRef3, {
+          batch.update(docRef3, withActivityId({
             openingStockQnt: fcloseStock,
             updatedAt: Timestamp.now(),
-          });
+          }));
         }
         else {
           await this.getOpeningStock()
@@ -4799,10 +4800,10 @@ isChangeStatus2(): boolean {
             (o: any) => o.productId === element.productId
           );
           const docRef3 = doc(this.apiService.db, collectionNames.openingStock, openStock.id);
-          batch.update(docRef3, {
+          batch.update(docRef3, withActivityId({
             openingStockQnt: fcloseStock,
             updatedAt: Timestamp.now(),
-          });
+          }));
 
         }
 

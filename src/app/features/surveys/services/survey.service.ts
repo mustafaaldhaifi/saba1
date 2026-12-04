@@ -1,3 +1,4 @@
+import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
@@ -84,13 +85,13 @@ export class SurveyService {
       if (existing.data()?.['status'] === 'submitted' || existing.data()?.['inventoryCountsLocked']) {
         throw new Error('الكميات محفوظة ومقفلة بالفعل. حدّث الصفحة للانتقال إلى مرحلة الأسباب.');
       }
-      transaction.set(reference, {
+      transaction.set(reference, withActivityId({
         surveyId: survey.id, branchId, occurrenceDate, status: 'draft', answers: {},
         inventoryAnswers, inventoryCountsLocked: true, countsLockedAt: serverTimestamp(), countsLockedBy: userId,
         surveySnapshot: { title: survey.title, version: survey.version, kind: 'inventory', questions: [],
           ...(survey.schedule ? { schedule: survey.schedule } : {}) },
         updatedAt: serverTimestamp(), ...(!existing.exists() ? { createdAt: serverTimestamp() } : {})
-      }, { merge: true });
+      }), { merge: true });
     });
   }
 
@@ -115,7 +116,7 @@ export class SurveyService {
       const next = Object.fromEntries(Object.entries(saved).map(([id, answer]) => [id, {
         ...answer, reason: answer.difference !== null && answer.difference < 0 ? String(reasons[id] ?? '').trim() : ''
       }]));
-      transaction.update(reference, { inventoryAnswers: next, updatedAt: serverTimestamp() });
+      transaction.update(reference, withActivityId({ inventoryAnswers: next, updatedAt: serverTimestamp() }));
     });
   }
 
@@ -266,30 +267,30 @@ export class SurveyService {
       surplus.forEach(([id, answer], index) => {
         const report = reportDocs[entries.findIndex(([productId]) => productId === id)];
         const newClosing = answer.actualQuantity!;
-        transaction.update(report.ref, {
+        transaction.update(report.ref, withActivityId({
           add: Number(report.data()!['add'] || 0) + answer.difference!,
           closeStock: newClosing, updatedAt: serverTimestamp()
-        });
-        transaction.update(openingDocs[index].ref, { openingStockQnt: newClosing, updatedAt: serverTimestamp() });
+        }));
+        transaction.update(openingDocs[index].ref, withActivityId({ openingStockQnt: newClosing, updatedAt: serverTimestamp() }));
         const summaryData = summaryDocs[index].data()!;
         const oldDay = summaryData[`days.${dayKey}`] ?? summaryData['days']?.[dayKey];
         const updatedDay = { ...oldDay, add: Number(report.data()!['add'] || 0) + answer.difference!, closeStock: newClosing };
         // NOTE: Existing monthly summaries use a literal top-level "days.DD" key.
-        transaction.set(summaryRefs[index], summaryData[`days.${dayKey}`]
+        transaction.set(summaryRefs[index], withActivityId(summaryData[`days.${dayKey}`]
           ? { [`days.${dayKey}`]: updatedDay, updatedAt: serverTimestamp() }
-          : { days: { [dayKey]: updatedDay }, updatedAt: serverTimestamp() }, { merge: true });
+          : { days: { [dayKey]: updatedDay }, updatedAt: serverTimestamp() }), { merge: true });
       });
-      if (updateMarker) transaction.update(doc(this.firebase.db, collectionNames.dailyReportsUpdates, updateMarker.id), { updatedAt: serverTimestamp() });
+      if (updateMarker) transaction.update(doc(this.firebase.db, collectionNames.dailyReportsUpdates, updateMarker.id), withActivityId({ updatedAt: serverTimestamp() }));
       const appliedAnswers = Object.fromEntries(entries.map(([id, answer]) => [id, {
         ...answer, appliedSurplus: Math.max(0, answer.difference ?? 0)
       }]));
-      transaction.set(responseRef, {
+      transaction.set(responseRef, withActivityId({
         surveyId: survey.id, branchId, occurrenceDate, status: 'submitted', answers: {}, inventoryAnswers: appliedAnswers,
         surveySnapshot: { title: survey.title, version: survey.version, kind: 'inventory', questions: [], ...(survey.schedule ? { schedule: survey.schedule } : {}) },
         submittedAt: serverTimestamp(), submittedBy: userId, updatedAt: serverTimestamp(),
         ...(!responseDoc.exists() ? { createdAt: serverTimestamp() } : {})
-      }, { merge: true });
-      if (consumesAttempt) transaction.update(attemptRef, { status: 'used', closedAt: serverTimestamp() });
+      }), { merge: true });
+      if (consumesAttempt) transaction.update(attemptRef, withActivityId({ status: 'used', closedAt: serverTimestamp() }));
       });
     } finally {
       // NOTE: A rejected stale comparison must also clear the baseline shown on retry.
@@ -556,7 +557,7 @@ export class SurveyService {
       ...(submitted ? { submittedAt: now, submittedBy: userId } : {})
     };
     if (!submitted) {
-      await setDoc(responseRef, responseData, { merge: true });
+      await setDoc(responseRef, withActivityId(responseData), { merge: true });
       return;
     }
     // STEP 3: A retry cannot consume the same granted attempt twice.
@@ -575,8 +576,8 @@ export class SurveyService {
           String(source.data()?.['message'] ?? '').endsWith(` بتاريخ ${occurrenceDate}`);
         if (matches && attemptData['expiresAt']?.toDate?.() <= new Date()) throw new Error('انتهت المحاولة الإضافية.');
       }
-      transaction.set(responseRef, responseData, { merge: true });
-      if (matches) transaction.update(attemptRef, { status: 'used', closedAt: serverTimestamp() });
+      transaction.set(responseRef, withActivityId(responseData), { merge: true });
+      if (matches) transaction.update(attemptRef, withActivityId({ status: 'used', closedAt: serverTimestamp() }));
     });
   }
 

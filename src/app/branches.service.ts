@@ -1,3 +1,4 @@
+import { withActivityId } from './core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from 'firebase/firestore';
 import { ApiService } from './api.service';
@@ -82,10 +83,10 @@ export class BranchesService {
       const docRef = doc(collection(apiService.db, "branchUpdates"));
 
       const now = Timestamp.now();
-      await setDoc(docRef, {
+      await setDoc(docRef, withActivityId({
         city,
         updatedAt: now,
-      });
+      }));
 
       return {
         id: docRef.id,
