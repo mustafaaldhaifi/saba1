@@ -1,3 +1,4 @@
+import { activityStorage } from '../core/activity-storage';
 import { withActivityId } from '../core/activity-context';
 
 
@@ -94,14 +95,14 @@ interface GroupedPreOrder {
 })
 export class DashboardComponent implements OnInit {
   resetStorage() {
-    localStorage.removeItem("branches")
+    activityStorage.removeItem("branches")
     location.reload();
   }
 
   goToBranch(branch: Branch) {
     console.log(branch);
 
-    localStorage.setItem("selectedBranch", JSON.stringify(branch));
+    activityStorage.setItem("selectedBranch", JSON.stringify(branch));
     this.adminBranchView.selectBranch(branch.id);
     this.router.navigate(['/branch']);
   }
@@ -2635,7 +2636,7 @@ export class DashboardComponent implements OnInit {
 
       console.log('dataFromServer', dataFromServer);
 
-      localStorage.setItem('dailyReportDashboard', JSON.stringify(dataFromServer))
+      activityStorage.setItem('dailyReportDashboard', JSON.stringify(dataFromServer))
     } catch (error) {
       console.log('dataFromServer error', error);
     }
@@ -2649,7 +2650,7 @@ export class DashboardComponent implements OnInit {
   dailyReports: any = []
 
   async showDailyReportFromLocal() {
-    const dataFromLocal = localStorage.getItem('dailyReportDashboard');
+    const dataFromLocal = activityStorage.getItem('dailyReportDashboard');
 
     if (dataFromLocal) {
       this.dailyReports = JSON.parse(dataFromLocal);
@@ -2695,7 +2696,7 @@ export class DashboardComponent implements OnInit {
 
 
   // async showDailyReportFromLocal() {
-  //   const dataFromLocal = localStorage.getItem('dailyReportDashboard');
+  //   const dataFromLocal = activityStorage.getItem('dailyReportDashboard');
   //   if (dataFromLocal) {
   //     this.dailyReports = JSON.parse(dataFromLocal);
 
@@ -2898,7 +2899,7 @@ export class DashboardComponent implements OnInit {
       }
 
       // حفظ الكاش النهائي
-      localStorage.setItem('dailyCache', JSON.stringify(cache));
+      activityStorage.setItem('dailyCache', JSON.stringify(cache));
       console.log("✅ Cache updated:", cache);
 
       // استخراج البيانات للعرض
@@ -3073,14 +3074,14 @@ export class DashboardComponent implements OnInit {
   //       if (index2 !== -1) cache[index2] = monthCache;
   //       else cache.push(monthCache);
 
-  //       // localStorage.setItem('dailyCache', JSON.stringify(cache));
+  //       // activityStorage.setItem('dailyCache', JSON.stringify(cache));
 
 
-  //       //  localStorage.setItem('dailyCache', JSON.stringify(cache));
+  //       //  activityStorage.setItem('dailyCache', JSON.stringify(cache));
 
   //     }
 
-  //     localStorage.setItem('dailyCache', JSON.stringify(cache));
+  //     activityStorage.setItem('dailyCache', JSON.stringify(cache));
 
   //     console.log("dailyCache", this.getCache());
 
@@ -3115,12 +3116,12 @@ export class DashboardComponent implements OnInit {
     if (currentDay >= 6) {
       const cache = this.getCache();
       const updatedCache = cache.filter((c: any) => c.month === currentMonth && c.year === currentYear);
-      localStorage.setItem('dailyCache', JSON.stringify(updatedCache));
+      activityStorage.setItem('dailyCache', JSON.stringify(updatedCache));
     }
   }
 
   getCache() {
-    const cache = localStorage.getItem('dailyCache');
+    const cache = activityStorage.getItem('dailyCache');
     return cache ? JSON.parse(cache) : [];
   }
 

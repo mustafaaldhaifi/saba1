@@ -1,3 +1,4 @@
+import { activityStorage, currentActivityId } from './core/activity-storage';
 import { withActivityId } from './core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from 'firebase/firestore';
@@ -10,26 +11,31 @@ export class ProductsService {
 
   private name = 'products';
   private productsInfo: any[] = [];
+  private cacheActivityId = '';
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(this.name);
-      const productsInfo = stored ? JSON.parse(stored) : [];
+    if (typeof window !== 'undefined') this.ensureActivity();
+  }
 
-      if (!Array.isArray(productsInfo)) {
-        this.saveToLocal([]);
-      } else {
-        this.productsInfo = productsInfo;
-      }
-    }
+  private ensureActivity(): void {
+    const activityId = currentActivityId();
+    if (activityId === this.cacheActivityId) return;
+    this.cacheActivityId = activityId;
+    try {
+      const stored = activityStorage.getItem(this.name);
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      this.productsInfo = Array.isArray(parsed) ? parsed : [];
+    } catch { this.productsInfo = []; }
   }
 
   private saveToLocal(data: any[]) {
+    this.ensureActivity();
     this.productsInfo = data;
-    localStorage.setItem(this.name, JSON.stringify(data));
+    activityStorage.setItem(this.name, JSON.stringify(data));
   }
 
   getProductsFromLocal(city: string, typeId: string) {
+    this.ensureActivity();
     return this.productsInfo.find((item: any) => item.city === city && item.typeId === typeId);
   }
 
@@ -70,11 +76,13 @@ export class ProductsService {
 
 
   addProductToLocal(products: any, city: string, typeId: string) {
+    this.ensureActivity();
     this.productsInfo.push({ city, typeId, products });
     this.saveToLocal(this.productsInfo);
   }
 
   updateProductInLocal(products: any, city: string, typeId: string) {
+    this.ensureActivity();
     const index = this.productsInfo.findIndex(
       (item: any) => item.city === city && item.typeId === typeId
     );

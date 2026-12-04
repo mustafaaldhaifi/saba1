@@ -1,3 +1,4 @@
+import { activityStorage, currentActivityId } from './core/activity-storage';
 import { withActivityId } from './core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from 'firebase/firestore';
@@ -10,26 +11,31 @@ export class BranchesService {
 
   private name = 'branches';
   private branchesInfo: any[] = [];
+  private cacheActivityId = '';
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(this.name);
-      const branchesInfo = stored ? JSON.parse(stored) : [];
+    if (typeof window !== 'undefined') this.ensureActivity();
+  }
 
-      if (!Array.isArray(branchesInfo)) {
-        this.saveToLocal([]);
-      } else {
-        this.branchesInfo = branchesInfo;
-      }
-    }
+  private ensureActivity(): void {
+    const activityId = currentActivityId();
+    if (activityId === this.cacheActivityId) return;
+    this.cacheActivityId = activityId;
+    try {
+      const stored = activityStorage.getItem(this.name);
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      this.branchesInfo = Array.isArray(parsed) ? parsed : [];
+    } catch { this.branchesInfo = []; }
   }
 
   private saveToLocal(data: any[]) {
+    this.ensureActivity();
     this.branchesInfo = data;
-    localStorage.setItem(this.name, JSON.stringify(data));
+    activityStorage.setItem(this.name, JSON.stringify(data));
   }
 
   getBranchesFromLocal(city: string) {
+    this.ensureActivity();
     return this.branchesInfo.find((item: any) => item.city === city);
   }
 
@@ -47,11 +53,13 @@ export class BranchesService {
 
 
   addBranchesToLocal(branches: any, city: string) {
+    this.ensureActivity();
     this.branchesInfo.push({ city, branches });
     this.saveToLocal(this.branchesInfo);
   }
 
   updateBranchesInLocal(branches: any, city: string) {
+    this.ensureActivity();
     const index = this.branchesInfo.findIndex(
       (item: any) => item.city === city
     );

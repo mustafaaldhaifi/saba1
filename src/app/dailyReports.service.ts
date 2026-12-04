@@ -1,3 +1,4 @@
+import { activityStorage, currentActivityId } from './core/activity-storage';
 import { withActivityId } from './core/activity-context';
 import { Injectable } from '@angular/core';
 import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from 'firebase/firestore';
@@ -12,30 +13,37 @@ export class DailyReportsService {
   private name = 'dailyReport';
   private data: any[] = [];
   private dateCache = new Map<string, { expiresAt: number; value: any[] }>();
+  private cacheActivityId = '';
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(this.name);
-      const data = stored ? JSON.parse(stored) : [];
+    if (typeof window !== 'undefined') this.ensureActivity();
+  }
 
-      if (!Array.isArray(data)) {
-        this.saveToLocal([]);
-      } else {
-        this.data = data;
-      }
-    }
+  private ensureActivity(): void {
+    const activityId = currentActivityId();
+    if (activityId === this.cacheActivityId) return;
+    this.cacheActivityId = activityId;
+    this.dateCache.clear();
+    try {
+      const stored = activityStorage.getItem(this.name);
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      this.data = Array.isArray(parsed) ? parsed : [];
+    } catch { this.data = []; }
   }
 
   getLocalData(){
+    this.ensureActivity();
     return this.data;
   }
 
   saveToLocal(data: any[]) {
+    this.ensureActivity();
     this.data = data;
-    localStorage.setItem(this.name, JSON.stringify(data));
+    activityStorage.setItem(this.name, JSON.stringify(data));
   }
 
   getDataFromLocal(typeId: string, branchId: string, date: string) {
+    this.ensureActivity();
     return this.data.find((item: any) => item.typeId === typeId && item.branchId == branchId && item.date == date);
   }
 
@@ -45,6 +53,7 @@ export class DailyReportsService {
    * 2. Read and cache the dates otherwise.
    */
   async getReportDates(branchId: string, typeId: string, apiService: ApiService): Promise<any[]> {
+    this.ensureActivity();
     // STEP 1: Check the scoped, short-lived cache.
     const key = `${branchId}__${typeId}`;
     const cached = this.dateCache.get(key);
@@ -61,12 +70,14 @@ export class DailyReportsService {
   }
 
   invalidateReportCache(branchId: string, typeId: string, date: Date): void {
+    this.ensureActivity();
     this.dateCache.delete(`${branchId}__${typeId}`);
     const day = this.getDateKey(date);
     this.saveToLocal(this.data.filter(item => !(item.branchId === branchId && item.typeId === typeId && item.date === day)));
   }
 
   invalidateReportDates(branchId: string, typeId: string): void {
+    this.ensureActivity();
     this.dateCache.delete(`${branchId}__${typeId}`);
   }
 
@@ -109,6 +120,7 @@ export class DailyReportsService {
 
 
   addDataToLocal(data: any, date: string, typeId: any, branchId: string) {
+    this.ensureActivity();
     const now = new Date();
     this.data.push({
       typeId: typeId,
@@ -121,6 +133,7 @@ export class DailyReportsService {
   }
 
   updateDataInLocal(data: any, date: string, typeId: any, branchId: string) {
+    this.ensureActivity();
     const index = this.data.findIndex(
       (item: any) => item.typeId == typeId && item.branchId == branchId && item.date == date
     );

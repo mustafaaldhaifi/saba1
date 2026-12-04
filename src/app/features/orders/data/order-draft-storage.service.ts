@@ -1,3 +1,4 @@
+import { activityStorage } from '../../../core/activity-storage';
 import { Injectable } from '@angular/core';
 import { BranchOrderDraft, OrderDraftField, OrderDraftIdentity, OrderDraftRow } from '../models/order-draft.models';
 
@@ -34,7 +35,7 @@ export class OrderDraftStorageService {
         .filter((row): row is OrderDraftRow => row !== null),
       savedAt: new Date().toISOString()
     };
-    localStorage.setItem(this.key(identity), JSON.stringify(draft));
+    activityStorage.setItem(this.key(identity), JSON.stringify(draft));
     return draft;
   }
 
@@ -53,13 +54,13 @@ export class OrderDraftStorageService {
 
   remove(identity: OrderDraftIdentity): void {
     if (!this.isAvailable()) return;
-    localStorage.removeItem(this.key(identity));
+    activityStorage.removeItem(this.key(identity));
   }
 
   private read(identity: OrderDraftIdentity): BranchOrderDraft | null {
     if (!this.isAvailable() || identity.typeId === '5') return null;
     try {
-      const raw = localStorage.getItem(this.key(identity));
+      const raw = activityStorage.getItem(this.key(identity));
       if (!raw) return null;
       const draft = JSON.parse(raw) as BranchOrderDraft;
       if (draft.schemaVersion !== 1 || Date.now() - new Date(draft.savedAt).getTime() > this.maximumAgeMs) {

@@ -1,3 +1,4 @@
+import { activityStorage } from '../core/activity-storage';
 import { withActivityId } from '../core/activity-context';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, ElementRef, HostListener, inject, Inject, PLATFORM_ID, QueryList, ViewChild, ViewChildren } from '@angular/core';
@@ -852,7 +853,7 @@ export class BranchComponent {
       const user = await this.authService.getCurrentUser();
       if (user) {
         if (this.authService.isAdmin(user)) {
-          const branchStr = localStorage.getItem("selectedBranch");
+          const branchStr = activityStorage.getItem("selectedBranch");
 
           if (branchStr) {
             try {
@@ -2023,7 +2024,7 @@ isChangeStatus2(): boolean {
     const serverDate = tempSnap.data()?.['serverTime']?.toDate?.();
     const itemToDelete = this.getItemsInPreviousMonthFromServer(this.dailyReportsDates1, serverDate)
 
-    // const a = localStorage.getItem("dailyReport")
+    // const a = activityStorage.getItem("dailyReport")
 
     const startOfPrevMonth = new Date(serverDate.getFullYear(), serverDate.getMonth() - 1, 1);
     const endOfPrevMonth = new Date(serverDate.getFullYear(), serverDate.getMonth(), 0, 23, 59, 59);
@@ -4034,8 +4035,8 @@ isChangeStatus2(): boolean {
     const grouped: Record<string, { dates: string[]; fullyFilled: boolean; hasBeenExported: boolean, hasBeenExportedNotes: boolean }> = {};
 
     // قراءة التواريخ المصدّرة مسبقًا من localStorage
-    const exportedDates: string[] = JSON.parse(localStorage.getItem('exportedDailyDates') || '[]');
-    const exportedDatesNotes: string[] = JSON.parse(localStorage.getItem('exportedDailyDatesNotes') || '[]');
+    const exportedDates: string[] = JSON.parse(activityStorage.getItem('exportedDailyDates') || '[]');
+    const exportedDatesNotes: string[] = JSON.parse(activityStorage.getItem('exportedDailyDatesNotes') || '[]');
 
     for (const dateStr of this.dailyReportsDates) {
       const date = new Date(dateStr);
@@ -4201,19 +4202,19 @@ isChangeStatus2(): boolean {
     const key = 'exportedDailyDates';
 
     // 1. جلب القيمة الحالية من localStorage (كـ JSON array)
-    const existing = JSON.parse(localStorage.getItem(key) || '[]');
+    const existing = JSON.parse(activityStorage.getItem(key) || '[]');
 
     // 2. التأكد من أنها مصفوفة
     if (!Array.isArray(existing)) {
       console.warn(`${key} is corrupted. Resetting.`);
-      localStorage.setItem(key, JSON.stringify([date]));
+      activityStorage.setItem(key, JSON.stringify([date]));
       return;
     }
 
     // 3. إضافة التاريخ فقط إذا لم يكن موجودًا
     if (!existing.includes(date)) {
       existing.push(date);
-      localStorage.setItem(key, JSON.stringify(existing));
+      activityStorage.setItem(key, JSON.stringify(existing));
     }
     ///
     this.isLoading = false
@@ -4263,19 +4264,19 @@ isChangeStatus2(): boolean {
     const key = 'exportedDailyDatesNotes';
 
     // 1. جلب القيمة الحالية من localStorage (كـ JSON array)
-    const existing = JSON.parse(localStorage.getItem(key) || '[]');
+    const existing = JSON.parse(activityStorage.getItem(key) || '[]');
 
     // 2. التأكد من أنها مصفوفة
     if (!Array.isArray(existing)) {
       console.warn(`${key} is corrupted. Resetting.`);
-      localStorage.setItem(key, JSON.stringify([date]));
+      activityStorage.setItem(key, JSON.stringify([date]));
       return;
     }
 
     // 3. إضافة التاريخ فقط إذا لم يكن موجودًا
     if (!existing.includes(date)) {
       existing.push(date);
-      localStorage.setItem(key, JSON.stringify(existing));
+      activityStorage.setItem(key, JSON.stringify(existing));
     }
     ///
     this.isLoading = false

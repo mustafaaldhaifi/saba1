@@ -1,3 +1,4 @@
+import { activityStorage } from '../activity-storage';
 import { isPlatformBrowser } from '@angular/common';
 import { Inject, Injectable, OnDestroy, PLATFORM_ID } from '@angular/core';
 import { Router } from '@angular/router';
@@ -94,16 +95,19 @@ export class AuthService implements OnDestroy {
 
   getRememberedAccount(): string {
     if (!this.isBrowser) return '';
-    try { return localStorage.getItem('usr') ?? ''; } catch { return ''; }
+    try { return activityStorage.getItem('usr') ?? ''; } catch { return ''; }
   }
 
   private writeRememberedAccount(name: string): void {
-    try { localStorage.setItem('usr', name); } catch { /* Login can work without account storage. */ }
+    try { activityStorage.setItem('usr', name); } catch { /* Login can work without account storage. */ }
   }
 
   private removeLegacyPassword(): void {
     if (!this.isBrowser) return;
-    try { localStorage.removeItem('pass'); } catch { /* Storage may be blocked. */ }
+    try {
+      activityStorage.removeItem('pass');
+      localStorage.removeItem('pass'); // Remove the old unscoped password, never migrate it.
+    } catch { /* Storage may be blocked. */ }
   }
 
   private clearSessionCache(): void {
@@ -113,7 +117,7 @@ export class AuthService implements OnDestroy {
       'pass', 'selectedBranch', 'products', 'branches', 'orders', 'dailyCache',
       'dailyReport', 'dailyReportDashboard', 'exported', 'exportedDailyDates', 'exportedDailyDatesNotes'
     ]) {
-      try { localStorage.removeItem(key); } catch { /* Continue clearing remaining keys. */ }
+      try { activityStorage.removeItem(key); } catch { /* Continue clearing remaining keys. */ }
     }
   }
 
