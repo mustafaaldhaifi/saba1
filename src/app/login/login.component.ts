@@ -17,6 +17,7 @@ export class LoginComponent implements OnInit {
   private accountRequest = 0;
   selectedOption = '';
   options: string[] = [];
+  accountEmails: Record<string, string> = {};
   password = '';
   rememberMe = true;
   isLoading = false;
@@ -48,9 +49,10 @@ export class LoginComponent implements OnInit {
     try {
       const activityId = this.route.parent?.snapshot.paramMap.get('activityId')
         ?? activityIdFromPath(this.router.url);
-      const options = await this.accounts.getAccountNames(activityId);
+      const accounts = await this.accounts.getAccounts(activityId);
       if (request !== this.accountRequest) return;
-      this.options = options;
+      this.options = accounts.map(account => account.name);
+      this.accountEmails = Object.fromEntries(accounts.map(account => [account.name, account.email]));
       if (!this.options.includes(this.selectedOption)) this.selectedOption = '';
     } catch {
       if (request === this.accountRequest) this.accountsError = 'تعذر تحميل الحسابات. تحقق من الاتصال ثم أعد المحاولة.';
@@ -68,7 +70,8 @@ export class LoginComponent implements OnInit {
     }
     this.isSubmitting = true;
     try {
-      const user = await this.auth.login(this.selectedOption, this.password, this.rememberMe);
+      const user = await this.auth.login(this.selectedOption, this.password, this.rememberMe,
+        this.accountEmails[this.selectedOption]);
       await this.router.navigateByUrl(activityPath(this.auth.isAdmin(user) ? 'dashboard' : 'branch', window.location.pathname));
       this.password = '';
     } catch (error) {

@@ -1,5 +1,5 @@
 import { activityStorage } from '../core/activity-storage';
-import { activityIdFromPath, withActivityId } from '../core/activity-context';
+import { activityIdFromPath, activityPath, withActivityId } from '../core/activity-context';
 
 
 import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
@@ -104,7 +104,7 @@ export class DashboardComponent implements OnInit {
 
     activityStorage.setItem("selectedBranch", JSON.stringify(branch));
     this.adminBranchView.selectBranch(branch.id);
-    this.router.navigate(['/branch']);
+    this.router.navigate([activityPath('branch', this.router.url)]);
   }
 
 
@@ -577,12 +577,12 @@ export class DashboardComponent implements OnInit {
     try {
       const user = await this.authService.getCurrentUser();
       if (!user) {
-        await this.router.navigate(['/login']);
+        await this.router.navigate([activityPath('login', this.router.url)]);
         return;
       }
       this.isAdmin = this.authService.isAdmin(user);
       if (!this.isAdmin) {
-        await this.router.navigate(['/branch']);
+        await this.router.navigate([activityPath('branch', this.router.url)]);
         return;
       }
       void this.loadActivities();

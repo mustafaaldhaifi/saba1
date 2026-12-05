@@ -4,6 +4,7 @@ import { AbstractControl, FormArray, FormBuilder, FormGroup, ReactiveFormsModule
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { activityPath } from '../../../../core/activity-context';
 import { AdminBranchViewService } from '../../../branches/data/admin-branch-view.service';
 import {
   HealthDocumentWorker,
@@ -87,7 +88,7 @@ export class BranchSurveysComponent implements OnInit, OnDestroy {
       this.isAdminBranchView = this.auth.isAdmin(user);
       if (this.isAdminBranchView) {
         if (!this.adminBranchView.branchId || this.adminBranchView.adminMode) {
-          await this.router.navigateByUrl('/branch');
+    await this.router.navigateByUrl(activityPath('branch', this.router.url));
           return;
         }
         this.branchId = this.adminBranchView.branchId;
@@ -699,6 +700,6 @@ export class BranchSurveysComponent implements OnInit, OnDestroy {
   }
 
   navigateAfterCompletion(): Promise<boolean> {
-    return this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || '/branch');
+    return this.router.navigateByUrl(this.route.snapshot.queryParamMap.get('returnUrl') || activityPath('branch', this.router.url));
   }
 }

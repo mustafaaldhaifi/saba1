@@ -3,6 +3,7 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { AdminBranchViewService } from '../../branches/data/admin-branch-view.service';
 import { SurveyService } from '../services/survey.service';
+import { activityPath } from '../../../core/activity-context';
 
 /**
  * Requires branch accounts to complete due surveys and honors their current ban.
@@ -16,7 +17,7 @@ export const mandatorySurveyGuard: CanActivateFn = async (_route, state) => {
 
   try {
     const user = await auth.getCurrentUser();
-    if (!user) return router.createUrlTree(['/login']);
+    if (!user) return router.createUrlTree([activityPath('login', state.url)]);
 
     // STEP 1: The admin is inspecting a branch, not signing in as that branch account.
     if (auth.isAdmin(user)) return true;
@@ -27,10 +28,10 @@ export const mandatorySurveyGuard: CanActivateFn = async (_route, state) => {
 
     // STEP 2: Use the persisted ban message alongside the current survey requirement.
     return access.banMessage || access.blocked || access.required.length
-      ? router.createUrlTree(['/branch/surveys'], { queryParams: { returnUrl: state.url } })
+      ? router.createUrlTree([activityPath('branch/surveys', state.url)], { queryParams: { returnUrl: state.url } })
       : true;
   } catch {
-    return router.createUrlTree(['/branch/surveys'], {
+    return router.createUrlTree([activityPath('branch/surveys', state.url)], {
       queryParams: { error: 'verification' }
     });
   }
@@ -41,7 +42,7 @@ export const mandatorySurveyGuard: CanActivateFn = async (_route, state) => {
  * 1. Require a signed-in account.
  * 2. Let administrators through only while the selected branch is in branch mode.
  */
-export const branchSurveyAccessGuard: CanActivateFn = async () => {
+export const branchSurveyAccessGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const adminBranchView = inject(AdminBranchViewService);
@@ -49,11 +50,11 @@ export const branchSurveyAccessGuard: CanActivateFn = async () => {
   try {
     // STEP 1: Keep the existing authenticated route boundary.
     const user = await auth.getCurrentUser();
-    if (!user) return router.createUrlTree(['/login']);
+    if (!user) return router.createUrlTree([activityPath('login', state.url)]);
     // STEP 2: A selected branch can be inspected without changing account identity.
     return auth.isAdmin(user) && (!adminBranchView.branchId || adminBranchView.adminMode)
-      ? router.createUrlTree(['/branch']) : true;
+      ? router.createUrlTree([activityPath('branch', state.url)]) : true;
   } catch {
-    return router.createUrlTree(['/login']);
+    return router.createUrlTree([activityPath('login', state.url)]);
   }
 };

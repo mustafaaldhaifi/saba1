@@ -1,5 +1,5 @@
 import { activityStorage } from '../core/activity-storage';
-import { withActivityId } from '../core/activity-context';
+import { activityPath, withActivityId } from '../core/activity-context';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, ElementRef, HostListener, inject, Inject, PLATFORM_ID, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -188,13 +188,13 @@ export class BranchComponent {
   /** Opens the selected branch's existing survey page from branch mode. */
   openBranchSurveys(): void {
     if (this.isAdminAccount && !this.isAdmin) {
-      void this.router.navigate(['/branch/surveys'], { queryParams: { returnUrl: '/branch' } });
+    void this.router.navigate([activityPath('branch/surveys', this.router.url)], { queryParams: { returnUrl: activityPath('branch', this.router.url) } });
     }
   }
 
   /** Returns to the existing dashboard to select another branch. */
   returnToDashboard(): void {
-    if (this.isAdminAccount) void this.router.navigate(['/dashboard']);
+    if (this.isAdminAccount) void this.router.navigate([activityPath('dashboard', this.router.url)]);
   }
   dialyNote: any[] = [];
   Object: any;
@@ -671,7 +671,7 @@ export class BranchComponent {
       // STEP 2: Branch accounts retain their existing mandatory survey flow.
       const access = await this.surveyService.getBranchSurveyState(this.branch.id);
       if (access.banMessage || access.blocked || access.required.length) {
-        await this.router.navigate(['/branch/surveys'], { queryParams: { returnUrl: '/branch' } });
+    await this.router.navigate([activityPath('branch/surveys', this.router.url)], { queryParams: { returnUrl: activityPath('branch', this.router.url) } });
       }
     } catch (error) {
       console.error('Unable to check scheduled surveys:', error);
@@ -873,11 +873,11 @@ export class BranchComponent {
               this.isAdmin = this.adminBranchView.adminMode;
             } catch (e) {
               console.error('Invalid JSON in localStorage:', e);
-              await this.router.navigate(['/dashboard']);
+      await this.router.navigate([activityPath('dashboard', this.router.url)]);
               return;
             }
           } else {
-            await this.router.navigate(['/dashboard']);
+      await this.router.navigate([activityPath('dashboard', this.router.url)]);
               return;
           }
         } else {
@@ -936,7 +936,7 @@ export class BranchComponent {
         }
         this.isLoading = false;
       } else {
-        this.router.navigate(['/login']);
+    this.router.navigate([activityPath('login', this.router.url)]);
       }
     } catch (error) {
       console.error('Unable to initialize branch:', error);

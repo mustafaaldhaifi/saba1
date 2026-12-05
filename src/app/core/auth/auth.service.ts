@@ -65,14 +65,14 @@ export class AuthService implements OnDestroy {
   isAdmin(user: User | null): boolean { return isAdminUser(user); }
   homeRoute(user: User, currentPath = this.router.url): string { return activityPath(homeRouteFor(user), currentPath); }
 
-  async login(accountName: string, password: string, rememberMe = true): Promise<User> {
+  async login(accountName: string, password: string, rememberMe = true, accountEmail?: string): Promise<User> {
     if (!this.auth) throw new Error('Authentication requires a browser.');
     await this.ready;
     const name = accountName.trim();
     if (!name || !password) throw new Error('Account and password are required.');
     await setPersistence(this.auth, rememberMe ? browserLocalPersistence : browserSessionPersistence);
     const credential = await signInWithEmailAndPassword(
-      this.auth, `${name}@${ACCOUNT_EMAIL_DOMAIN}`, password
+      this.auth, accountEmail || `${name}@${ACCOUNT_EMAIL_DOMAIN}`, password
     );
     this.state.next(credential.user);
     this.writeRememberedAccount(name);
