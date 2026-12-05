@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot } from '../core/scoped-firestore';
 import { ApiService } from '../api.service'; // استورد خدمة الـ API الخاصة بك
 import { Observable } from 'rxjs';
 

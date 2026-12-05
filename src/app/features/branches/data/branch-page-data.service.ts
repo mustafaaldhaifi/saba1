@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { ApiService } from '../../../api.service';
 import { collectionNames } from '../../../Shareds';
-import { doc, getDoc, where } from 'firebase/firestore';
+import { doc, getDoc, where } from '../../../core/scoped-firestore';
 
 export interface BranchOrderType {
   id: string;

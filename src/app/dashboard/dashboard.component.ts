@@ -25,7 +25,7 @@ import {
   getDoc,
   and,
   setDoc
-} from "firebase/firestore";
+} from "../core/scoped-firestore";
 import { ApiService } from '../api.service';
 import { PdfReportService } from '../features/reports/data/pdf-report.service';
 import { DailyExcelReportService } from '../features/reports/data/daily-excel-report.service';

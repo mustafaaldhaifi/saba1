@@ -1,6 +1,6 @@
 import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
-import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 import { RequiredSurvey, Survey, SurveyAnswers, SurveyResponse } from '../models/survey.models';
 import { expiredDueDates, latestDueDate, resolveSurveySchedule } from './survey-period';

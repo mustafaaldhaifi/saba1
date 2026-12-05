@@ -1,6 +1,6 @@
 import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
-import { collection, doc, Firestore, runTransaction, serverTimestamp, Timestamp, WriteBatch } from 'firebase/firestore';
+import { collection, doc, Firestore, runTransaction, serverTimestamp, Timestamp, WriteBatch } from '../../../core/scoped-firestore';
 
 /** Isolated legacy row shape until parent and child product documents are normalized. */
 export type DailyReportDraftRow = any;

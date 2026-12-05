@@ -1,6 +1,6 @@
 import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
-import { collection, deleteDoc, doc, getDocs, query, runTransaction, Timestamp, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, query, runTransaction, Timestamp, where } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 
 export interface DashboardOpenDate {

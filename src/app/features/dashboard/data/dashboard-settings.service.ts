@@ -1,6 +1,6 @@
 import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 
 /**

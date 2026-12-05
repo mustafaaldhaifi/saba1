@@ -5,7 +5,7 @@ import { Component, ElementRef, HostListener, inject, Inject, PLATFORM_ID, Query
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
-import { addDoc, and, collection, deleteDoc, doc, DocumentReference, getDoc, getDocFromServer, getDocs, getDocsFromServer, getFirestore, limit, or, orderBy, query, QueryConstraint, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { addDoc, and, collection, deleteDoc, doc, DocumentReference, getDoc, getDocFromServer, getDocs, getDocsFromServer, getFirestore, limit, or, orderBy, query, QueryConstraint, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from '../core/scoped-firestore';
 import { ApiService } from '../api.service';
 import { collectionNames } from '../Shareds';
 import { environment } from '../../env';

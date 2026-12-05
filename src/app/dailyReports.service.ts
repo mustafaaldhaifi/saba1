@@ -1,7 +1,7 @@
 import { activityStorage, currentActivityId } from './core/activity-storage';
 import { withActivityId } from './core/activity-context';
 import { Injectable } from '@angular/core';
-import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from 'firebase/firestore';
+import { collection, doc, Firestore, getDocs, orderBy, query, setDoc, Timestamp, where } from './core/scoped-firestore';
 import { ApiService } from './api.service';
 import { collectionNames } from './Shareds';
 

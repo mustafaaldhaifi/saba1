@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { collection, getDocs, orderBy, query, Timestamp, where } from 'firebase/firestore';
+import { collection, getDocs, orderBy, query, Timestamp, where } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 
 export interface BranchOrder {

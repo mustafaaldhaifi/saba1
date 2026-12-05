@@ -1,6 +1,6 @@
 import { withActivityId } from '../../../core/activity-context';
 import { Injectable } from '@angular/core';
-import { collection, doc, getDocs, query, Timestamp, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, query, Timestamp, where, writeBatch } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 import { OrderSubmissionGroup } from './order-submissions.service';
 

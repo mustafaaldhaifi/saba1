@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { collection, DocumentData, Firestore, getDocs, query, QueryConstraint, QuerySnapshot } from 'firebase/firestore';
+import { collection, DocumentData, Firestore, getDocs, query, QueryConstraint, QuerySnapshot } from './core/scoped-firestore';
 import { FirebaseAppService } from './core/firebase/firebase-app.service';
 
 @Injectable({ providedIn: 'root' })
