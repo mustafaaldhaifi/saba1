@@ -12,6 +12,7 @@ import { stdin as input, stdout as output } from 'node:process';
 const APPLY = process.argv.includes('--apply');
 const ACTIVITY_ID = 'saba-613a3';
 const PAGE_SIZE = 450;
+const WRITE_BATCH_SIZE = 25;
 const projectId = process.env.GOOGLE_CLOUD_PROJECT
   || process.env.GCLOUD_PROJECT
   || process.env.FIREBASE_PROJECT_ID;
@@ -38,34 +39,68 @@ const app = initializeApp({ credential: applicationDefault(), projectId });
 const db = getFirestore(app);
 const rl = createInterface({ input, output });
 
-async function updateCollection(collection) {
+async function updateCollection(collection, total) {
   let cursor;
   let scanned = 0;
   let updated = 0;
+  let completed = 0;
+  let stage = 'starting';
+  let lineWidth = 0;
+  const startedAt = Date.now();
+  let lastCompletedAt = startedAt;
 
-  while (true) {
-    let query = collection.orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
-    if (cursor) query = query.startAfter(cursor);
-
-    const snapshot = await query.get();
-    if (snapshot.empty) break;
-
-    scanned += snapshot.size;
-    const batch = db.batch();
-    let batchWrites = 0;
-
-    for (const doc of snapshot.docs) {
-      if (doc.get('activityId') === ACTIVITY_ID) continue;
-      batch.update(doc.ref, { activityId: ACTIVITY_ID });
-      batchWrites += 1;
+  const showProgress = () => {
+    const percent = Math.min(100, Math.floor((completed / total) * 100));
+    const filled = Math.round(percent / 5);
+    const bar = `${'#'.repeat(filled)}${'-'.repeat(20 - filled)}`;
+    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+    const idle = Math.floor((Date.now() - lastCompletedAt) / 1000);
+    const line = `Progress ${collection.id}: [${bar}] ${percent}% (${completed}/${total} done, ${updated} updated, ${scanned} read) - ${stage} (${elapsed}s, ${idle}s since last update)`;
+    if (output.isTTY) {
+      output.write(`\r${line.padEnd(lineWidth)}`);
+      lineWidth = line.length;
     }
+    else console.log(line);
+  };
 
-    if (batchWrites > 0) {
-      await batch.commit();
-      updated += batchWrites;
+  showProgress();
+  const heartbeat = setInterval(showProgress, 5000);
+
+  try {
+    while (true) {
+      let query = collection.orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+      if (cursor) query = query.startAfter(cursor);
+
+      stage = 'reading next batch';
+      showProgress();
+      const snapshot = await query.get();
+      if (snapshot.empty) break;
+
+      scanned += snapshot.size;
+      const pending = snapshot.docs.filter(doc => doc.get('activityId') !== ACTIVITY_ID);
+      completed += snapshot.size - pending.length;
+      if (pending.length > 0) {
+        for (let offset = 0; offset < pending.length; offset += WRITE_BATCH_SIZE) {
+          const docs = pending.slice(offset, offset + WRITE_BATCH_SIZE);
+          const batch = db.batch();
+          docs.forEach(doc => batch.update(doc.ref, { activityId: ACTIVITY_ID }));
+          stage = `saving batch of ${docs.length} documents`;
+          showProgress();
+          await batch.commit();
+          updated += docs.length;
+          completed += docs.length;
+          lastCompletedAt = Date.now();
+          showProgress();
+        }
+      }
+
+      cursor = snapshot.docs[snapshot.docs.length - 1];
+      stage = 'batch finished';
+      showProgress();
     }
-
-    cursor = snapshot.docs[snapshot.docs.length - 1];
+  } finally {
+    clearInterval(heartbeat);
+    if (output.isTTY) output.write('\n');
   }
 
   return { scanned, updated };
@@ -112,7 +147,7 @@ try {
       continue;
     }
 
-    const result = await updateCollection(collection);
+    const result = await updateCollection(collection, count);
     console.log(`Finished ${collection.id}: read ${result.scanned}, updated ${result.updated}.`);
   }
 } finally {
