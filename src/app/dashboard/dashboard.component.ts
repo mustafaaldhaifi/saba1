@@ -1,5 +1,5 @@
 import { activityStorage } from '../core/activity-storage';
-import { withActivityId } from '../core/activity-context';
+import { activityIdFromPath, withActivityId } from '../core/activity-context';
 
 
 import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
@@ -419,6 +419,30 @@ export class DashboardComponent implements OnInit {
 
   isLoading = false;
   isAdmin = false;
+  activities: { id: string; name: string }[] = [];
+  activitiesError = false;
+  get currentActivityId(): string { return activityIdFromPath(this.router.url); }
+
+  private async loadActivities(): Promise<void> {
+    try {
+      const snapshot = await getDocs(collection(this.apiService.db, 'activities'));
+      this.activities = snapshot.docs.map(item => ({
+        id: item.id,
+        name: typeof item.data()['name'] === 'string' && item.data()['name'].trim()
+          ? item.data()['name'] : item.id
+      })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      this.activitiesError = false;
+    } catch (error) {
+      console.error('Unable to load activities:', error);
+      this.activitiesError = true;
+    }
+  }
+
+  switchActivity(id: string): void {
+    if (id !== this.currentActivityId && this.activities.some(activity => activity.id === id)) {
+      window.location.assign(`/${encodeURIComponent(id)}/dashboard`);
+    }
+  }
   isGetData = false
 
   selectedDatey: any;
@@ -561,6 +585,7 @@ export class DashboardComponent implements OnInit {
         await this.router.navigate(['/branch']);
         return;
       }
+      void this.loadActivities();
       await this.getFirstData();
     } catch (error) {
       console.error('Unable to initialize dashboard:', error);

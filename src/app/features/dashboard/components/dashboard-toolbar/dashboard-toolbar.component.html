@@ -1,4 +1,15 @@
-<div class="admin-controls">
+<div class="admin-controls" style="flex-wrap: wrap;">
+  <label style="display: inline-flex; align-items: center; gap: .4rem;">
+    النشاط
+    <select aria-label="تبديل النشاط" [value]="currentActivityId" [disabled]="!activities.length"
+      (change)="activitySelected.emit($any($event.target).value)" style="max-width: 180px; padding: .45rem; border-radius: 6px;">
+      @if (!currentActivityListed) { <option [value]="currentActivityId">{{ currentActivityId }}</option> }
+      @for (activity of activities; track activity.id) {
+        <option [value]="activity.id">{{ activity.name }} ({{ activity.id }})</option>
+      }
+    </select>
+  </label>
+  @if (activitiesError) { <small role="alert">تعذر تحميل النشاطات</small> }
   <button class="icon-btn logout" type="button" (click)="logoutRequested.emit()" aria-label="تسجيل الخروج">
     <i class="fas fa-power-off"></i>
   </button>

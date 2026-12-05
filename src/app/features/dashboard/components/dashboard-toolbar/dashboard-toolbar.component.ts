@@ -13,6 +13,13 @@ import { RouterLink } from '@angular/router';
 })
 export class DashboardToolbarComponent {
   @Input({ required: true }) version = '';
+  @Input() activities: { id: string; name: string }[] = [];
+  @Input() currentActivityId = '';
+  @Input() activitiesError = false;
+  get currentActivityListed(): boolean {
+    return this.activities.some(activity => activity.id === this.currentActivityId);
+  }
+  @Output() readonly activitySelected = new EventEmitter<string>();
   @Output() readonly logoutRequested = new EventEmitter<void>();
   @Output() readonly resetRequested = new EventEmitter<void>();
 }

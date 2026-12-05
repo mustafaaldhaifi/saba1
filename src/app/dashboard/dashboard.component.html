@@ -3,7 +3,9 @@
 </div>
 
 <div *ngIf="isAdmin">
-  <app-dashboard-toolbar [version]="version" (logoutRequested)="logout()" (resetRequested)="resetStorage()"></app-dashboard-toolbar>
+  <app-dashboard-toolbar [version]="version" [activities]="activities" [currentActivityId]="currentActivityId"
+    [activitiesError]="activitiesError" (activitySelected)="switchActivity($event)"
+    (logoutRequested)="logout()" (resetRequested)="resetStorage()"></app-dashboard-toolbar>
 
   <!-- <button (click)="addProductsToCity()">add Products To City</button> -->
   <!-- <button (click)="exportProductsToFile()">buckup product</button> -->
