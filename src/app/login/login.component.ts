@@ -1,17 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../core/auth/auth.service';
 import { LoginAccountsService } from '../core/auth/login-accounts.service';
 import { authErrorMessage } from '../core/auth/auth-errors';
-import { activityPath } from '../core/activity-context';
+import { activityIdFromPath, activityPath } from '../core/activity-context';
 
 @Component({
   selector: 'app-login', standalone: true, imports: [CommonModule, FormsModule],
   templateUrl: './login.component.html', styleUrl: './login.component.css'
 })
 export class LoginComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private accountRequest = 0;
   selectedOption = '';
   options: string[] = [];
   password = '';
@@ -24,25 +27,36 @@ export class LoginComponent implements OnInit {
   constructor(
     private readonly auth: AuthService,
     private readonly accounts: LoginAccountsService,
-    private readonly router: Router
+    private readonly router: Router,
+    private readonly route: ActivatedRoute
   ) {}
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     if (!this.auth.isBrowser) return;
-    this.selectedOption = this.auth.getRememberedAccount();
-    await this.loadAccounts();
+    this.route.parent?.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.options = [];
+      this.selectedOption = this.auth.getRememberedAccount();
+      void this.loadAccounts(true);
+    });
   }
 
-  async loadAccounts(): Promise<void> {
-    if (this.isLoading) return;
+  async loadAccounts(force = false): Promise<void> {
+    if (this.isLoading && !force) return;
+    const request = ++this.accountRequest;
     this.isLoading = true;
     this.accountsError = '';
     try {
-      this.options = await this.accounts.getAccountNames();
+      const activityId = this.route.parent?.snapshot.paramMap.get('activityId')
+        ?? activityIdFromPath(this.router.url);
+      const options = await this.accounts.getAccountNames(activityId);
+      if (request !== this.accountRequest) return;
+      this.options = options;
       if (!this.options.includes(this.selectedOption)) this.selectedOption = '';
     } catch {
-      this.accountsError = 'تعذر تحميل الحسابات. تحقق من الاتصال ثم أعد المحاولة.';
-    } finally { this.isLoading = false; }
+      if (request === this.accountRequest) this.accountsError = 'تعذر تحميل الحسابات. تحقق من الاتصال ثم أعد المحاولة.';
+    } finally {
+      if (request === this.accountRequest) this.isLoading = false;
+    }
   }
 
   async login(): Promise<void> {
