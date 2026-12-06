@@ -2120,6 +2120,7 @@ isChangeStatus2(): boolean {
         transfer: report?.transfer ?? '',
         directTransfer: report?.directTransfer ?? '',
         canceled: report?.canceled ?? '',
+        freeIncrease: report?.freeIncrease ?? '',
         dameged: report?.dameged ?? '',
         sales: report?.sales ?? ''
       };
@@ -2152,7 +2153,7 @@ isChangeStatus2(): boolean {
 
           // استبعاد الحقول من المنتج الرئيسي
           const {
-            add, dameged, parentProduct, sales, staffMeal, ...filteredParent
+            add, dameged, parentProduct, sales, staffMeal, freeIncrease, ...filteredParent
           } = parentProduct1;
 
           if (index != -1) {
@@ -4673,7 +4674,9 @@ isChangeStatus2(): boolean {
       // نجهز مصفوفة مسطحة لتمريرها للدالة
       let allItemsToSync: any[] = [];
       this.orderDailyToUpdate.forEach((element: any) => {
-        allItemsToSync.push(element);
+        allItemsToSync.push(element.products?.length
+          ? { ...element, freeIncrease: element.products.reduce((sum: number, product: any) => sum + Number(product.freeIncrease || 0), 0) }
+          : element);
         if (element.products) {
           allItemsToSync.push(...element.products);
         }
@@ -4736,6 +4739,8 @@ isChangeStatus2(): boolean {
             staffMeal: data["staffMeal"],
             transfer: data["transfer"],
             directTransfer: data["directTransfer"],
+            canceled: data["canceled"],
+            freeIncrease: data["freeIncrease"],
             dameged: data["dameged"],
             closeStock: data["closeStock"]
           };
@@ -4763,13 +4768,20 @@ isChangeStatus2(): boolean {
             ? element.products.reduce((total: number, p: any) => total + Number(p.dameged || 0), 0)
             : Number(item.dameged || 0);
 
+          const freeIncrease = element.products
+            ? element.products.reduce((total: number, p: any) => total + Number(p.freeIncrease || 0), 0)
+            : Number(item.freeIncrease || 0);
+
           const closeStock =
             Number(item.openingStockQnt || 0) +
             Number((item.recieved * element.productUnit) || 0) +
-            add -
+            add +
+            Number(item.canceled || 0) -
             sales -
             staffMeal -
             Number(item.transfer || 0) -
+            Number(item.directTransfer || 0) -
+            freeIncrease -
             dameged;
 
           const updateData: any = {
@@ -4783,6 +4795,7 @@ isChangeStatus2(): boolean {
             updateData.staffMeal = staffMeal;
             updateData.dameged = dameged;
             updateData.add = add;
+            updateData.freeIncrease = freeIncrease;
           }
           batch.update(docRef1, withActivityId(updateData));
           fcloseStock = closeStock
