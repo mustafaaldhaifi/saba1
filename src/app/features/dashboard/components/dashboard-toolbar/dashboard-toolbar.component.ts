@@ -9,7 +9,8 @@ import { RouterLink } from '@angular/router';
   selector: 'app-dashboard-toolbar',
   standalone: true,
   imports: [RouterLink],
-  templateUrl: './dashboard-toolbar.component.html'
+  templateUrl: './dashboard-toolbar.component.html',
+  styleUrl: './dashboard-toolbar.component.css'
 })
 export class DashboardToolbarComponent {
   @Input({ required: true }) version = '';

@@ -1,11 +1,11 @@
-<div class="admin-controls" style="flex-wrap: wrap;">
-  <label style="display: inline-flex; align-items: center; gap: .4rem;">
+<header class="admin-controls">
+  <label class="activity-picker">
     النشاط
     <select aria-label="تبديل النشاط" [value]="currentActivityId" [disabled]="!activities.length"
-      (change)="activitySelected.emit($any($event.target).value)" style="max-width: 180px; padding: .45rem; border-radius: 6px;">
-      @if (!currentActivityListed) { <option [value]="currentActivityId">{{ currentActivityId }}</option> }
+      (change)="activitySelected.emit($any($event.target).value)">
+      @if (!currentActivityListed) { <option [value]="currentActivityId" [selected]="true">{{ currentActivityId }}</option> }
       @for (activity of activities; track activity.id) {
-        <option [value]="activity.id">{{ activity.name }} ({{ activity.id }})</option>
+        <option [value]="activity.id" [selected]="activity.id === currentActivityId">{{ activity.name }} ({{ activity.id }})</option>
       }
     </select>
   </label>
@@ -18,4 +18,4 @@
   <button class="icon-btn reset" type="button" (click)="resetRequested.emit()" aria-label="مسح الكاش">
     <i class="fas fa-sync-alt"></i>
   </button>
-</div>
+</header>
