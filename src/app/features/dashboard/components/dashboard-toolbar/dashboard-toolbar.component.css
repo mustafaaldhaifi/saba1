@@ -1,5 +1,16 @@
 :host { display: block; }
 
+.activity-password-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 1rem; background: rgb(15 23 42 / .55); }
+.activity-password-dialog { width: min(100%, 380px); padding: 1.5rem; border-radius: 12px; background: #fff; box-shadow: 0 16px 40px rgb(15 23 42 / .2); color: #0f172a; }
+.activity-password-dialog h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.activity-password-dialog p { margin: 0 0 1rem; color: #475569; }
+.activity-password-dialog form { display: grid; gap: .75rem; }
+.activity-password-dialog input { width: 100%; box-sizing: border-box; padding: .65rem; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.activity-password-dialog small { color: #b91c1c; }
+.activity-password-actions { display: flex; gap: .5rem; justify-content: flex-end; }
+.activity-password-actions button { padding: .55rem 1rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; cursor: pointer; }
+.activity-password-actions button[type="submit"] { border-color: #2563eb; background: #2563eb; color: #fff; }
+
 .admin-controls {
   display: flex;
   direction: rtl;
@@ -15,7 +26,10 @@
 
 .activity-picker { display: flex; align-items: center; gap: .6rem; min-width: 0; margin-inline-end: auto; color: #334155; font-weight: 600; white-space: nowrap; }
 .activity-picker select { width: min(260px, 45vw); min-width: 0; max-width: none; padding: .55rem .7rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #0f172a; font: inherit; cursor: pointer; }
-.activity-picker select:focus-visible, .admin-controls a:focus-visible, .icon-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.activity-picker-locked { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: min(260px, 45vw); min-width: 0; padding: .55rem .7rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #0f172a; font: inherit; cursor: pointer; }
+.activity-picker-locked span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-picker-locked:disabled { cursor: wait; }
+.activity-picker select:focus-visible, .activity-picker-locked:focus-visible, .admin-controls a:focus-visible, .icon-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .activity-picker select:disabled { cursor: wait; }
 .admin-controls small { color: #b91c1c; font-size: .75rem; }
 .admin-controls .btn { order: 1; padding: .5rem .75rem; border: 1px solid #dbeafe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; text-decoration: none; font-size: .85rem; white-space: nowrap; }
@@ -29,5 +43,6 @@
   .admin-controls { flex-wrap: wrap; gap: .6rem; padding: .65rem; }
   .activity-picker { flex-basis: 100%; margin: 0; }
   .activity-picker select { width: 100%; flex: 1; }
+  .activity-picker-locked { width: 100%; flex: 1; }
   .admin-controls .btn { margin-inline-end: auto; }
 }

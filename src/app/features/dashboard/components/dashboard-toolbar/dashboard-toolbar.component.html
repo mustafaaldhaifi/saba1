@@ -1,13 +1,19 @@
 <header class="admin-controls">
   <label class="activity-picker">
     النشاط
-    <select aria-label="تبديل النشاط" [value]="currentActivityId" [disabled]="!activities.length"
-      (change)="activitySelected.emit($any($event.target).value)">
-      @if (!currentActivityListed) { <option [value]="currentActivityId" [selected]="true">{{ currentActivityId }}</option> }
-      @for (activity of activities; track activity.id) {
-        <option [value]="activity.id" [selected]="activity.id === currentActivityId">{{ activity.name }} ({{ activity.id }})</option>
-      }
-    </select>
+    @if (activitiesUnlocked) {
+      <select aria-label="اختيار النشاط" [value]="currentActivityId" (change)="selectActivity($any($event.target).value)">
+        @if (!currentActivityListed) { <option [value]="currentActivityId">{{ currentActivityId }}</option> }
+        @for (activity of activities; track activity.id) {
+          <option [value]="activity.id">{{ activity.name }} ({{ activity.id }})</option>
+        }
+      </select>
+    } @else {
+      <button class="activity-picker-locked" type="button" [disabled]="!activities.length"
+        aria-label="إظهار الأنشطة بعد إدخال كلمة المرور" (click)="openActivityDialog()">
+        <span>{{ currentActivityName }}</span><span aria-hidden="true">⌄</span>
+      </button>
+    }
   </label>
   @if (activitiesError) { <small role="alert">تعذر تحميل النشاطات</small> }
   <button class="icon-btn logout" type="button" (click)="logoutRequested.emit()" aria-label="تسجيل الخروج">
@@ -19,3 +25,21 @@
     <i class="fas fa-sync-alt"></i>
   </button>
 </header>
+@if (passwordDialogOpen) {
+  <div class="activity-password-backdrop" (click)="cancelActivity()" (keydown.escape)="cancelActivity()">
+    <div class="activity-password-dialog" role="dialog" aria-modal="true" aria-labelledby="activity-password-title"
+      dir="rtl" (click)="$event.stopPropagation()">
+      <h2 id="activity-password-title">إظهار الأنشطة</h2>
+      <p>أدخل كلمة المرور لعرض قائمة الأنشطة.</p>
+      <form (submit)="confirmActivity($event, passwordInput.value)">
+        <input #passwordInput type="password" aria-label="كلمة مرور تغيير النشاط" autocomplete="off" required
+          (input)="passwordError = false" />
+        @if (passwordError) { <small role="alert">كلمة المرور غير صحيحة</small> }
+        <div class="activity-password-actions">
+          <button type="button" (click)="cancelActivity()">إلغاء</button>
+          <button type="submit">تأكيد</button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
