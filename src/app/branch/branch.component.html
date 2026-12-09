@@ -27,6 +27,57 @@
 <div class="loading-overlay" *ngIf="isLoading">
     <div class="spinner"></div>
 </div>
+<section *ngIf="incomingTransfers.length" class="inventory-transfer-inbox" dir="rtl" aria-label="تحويلات واردة">
+    <h3>تحويلات واردة ({{ incomingTransfers.length }})</h3>
+    <article *ngFor="let transfer of incomingTransfers" class="inventory-transfer-card">
+        <strong>{{ transfer.productName }} — {{ transfer.quantity }}</strong>
+        <span>من {{ transfer.sourceBranchName }} • {{ transfer.businessDate }} • {{ transfer.transferKind === 'returnable' ? 'مسترد' : 'بدون استرداد' }}</span>
+        <div *ngIf="!isAdminAccount" class="inventory-transfer-actions">
+            <button type="button" [disabled]="!!transferDecisionBusy" (click)="decideTransfer(transfer, true)">قبول</button>
+            <button type="button" [disabled]="!!transferDecisionBusy" (click)="decideTransfer(transfer, false)">رفض</button>
+            <span *ngIf="transferDecisionBusy === transfer.id">جارٍ تحديث الرصيد...</span>
+        </div>
+    </article>
+</section>
+<section *ngIf="returnableIncoming.length && selectedType?.id === '5'" class="inventory-transfer-inbox" dir="rtl" aria-label="تحويلات مستردة">
+    <h3>كميات مطلوب إرجاعها</h3>
+    <article *ngFor="let transfer of returnableIncoming" class="inventory-transfer-card">
+        <strong>{{ transfer.productName }} — المتبقي للإرجاع {{ transfer.quantity - (transfer.returnedQuantity || 0) }}</strong>
+        <span>إلى {{ transfer.sourceBranchName }}</span>
+        <button type="button" (click)="startReturn(transfer)">تسجيل إرجاع</button>
+    </article>
+</section>
+<section *ngIf="outgoingTransfers.length && selectedType?.id === '5'" class="inventory-transfer-inbox" dir="rtl" aria-label="تحويلات مرسلة">
+    <h3>التحويلات المرسلة</h3>
+    <article *ngFor="let transfer of outgoingTransfers" class="inventory-transfer-card">
+        <strong>{{ transfer.productName }} — {{ transfer.quantity }}</strong>
+        <span>إلى {{ transfer.destinationBranchName }} • {{ transfer.businessDate }}</span>
+        <span>{{ transfer.status === 'pending' ? 'بانتظار الرد' : transfer.status === 'accepted' ? 'مقبول' : transfer.status === 'rejected' ? 'مرفوض' : 'انتهى دون رد' }}</span>
+    </article>
+</section>
+<div class="inventory-transfer-backdrop" *ngIf="transferModalItem" dir="rtl" role="dialog" aria-modal="true" aria-label="تفاصيل التحويل">
+    <form class="inventory-transfer-dialog" (submit)="$event.preventDefault(); confirmTransferDraft()">
+        <h3>تحويل {{ transferModalItem.productName }}</h3>
+        <p>الكمية: {{ transferModalItem.pendingTransferQty }}</p>
+        <label>الفرع المستلم
+            <select name="destinationBranch" [(ngModel)]="transferModalBranchId" [disabled]="!!transferReturnParent" required>
+                <option value="">اختر الفرع</option>
+                <option *ngFor="let option of transferBranches" [value]="option.id">{{ option.name }}</option>
+            </select>
+        </label>
+        <label>نوع التحويل
+            <select name="transferKind" [(ngModel)]="transferModalKind" [disabled]="!!transferReturnParent">
+                <option value="nonReturnable">بدون استرداد</option>
+                <option value="returnable">مسترد</option>
+            </select>
+        </label>
+        <p *ngIf="transferError" role="alert">{{ transferError }}</p>
+        <div class="inventory-transfer-actions">
+            <button type="submit" [disabled]="!transferModalBranchId">تأكيد الاختيار</button>
+            <button type="button" (click)="cancelTransferDraft()">إلغاء</button>
+        </div>
+    </form>
+</div>
 <app-branch-header
     [version]="version"
     [types]="types"
@@ -132,6 +183,9 @@
     (exportCurrentRequested)="exportPdfDaily()"
     (saveChangesRequested)="saveChangesDaily()">
 </app-branch-daily-toolbar>
+<p *ngIf="blockedTransferDate && selectedType?.id === '5'" class="inventory-transfer-inbox" dir="rtl" role="status">
+    جرد اليوم التالي ينتظر رد الفرع المستلم على تحويل {{ blockedTransferDate }} أو انتهاء يوم التحويل.
+</p>
 
 <ng-container *ngIf="selectedType && selectedType.id == '5' && dateToAddInDaily">
 

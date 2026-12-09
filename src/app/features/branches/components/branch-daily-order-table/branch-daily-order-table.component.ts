@@ -18,6 +18,8 @@ export interface DailyOrderTableFacade {
   isPositiveNumber(value: unknown): boolean;
   isDisabledDailyField(): boolean;
   isDailyManualFieldDisabled(itemId: string, columnName: 'staffMeal' | 'transfer', currentDate: string): boolean;
+  isTransferLocked(productId: string): boolean;
+  onTransferQuantityChange(item: DailyOrderTableRow, index: number): Promise<void>;
   onQuantityChange(
     field: string,
     item: DailyOrderTableRow,

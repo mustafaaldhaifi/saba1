@@ -1,11 +1,11 @@
-import { activityStorage } from '../core/activity-storage';
+import { activityStorage, currentActivityId } from '../core/activity-storage';
 import { activityPath, withActivityId } from '../core/activity-context';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, ElementRef, HostListener, inject, Inject, PLATFORM_ID, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
-import { addDoc, and, collection, deleteDoc, doc, DocumentReference, getDoc, getDocFromServer, getDocs, getDocsFromServer, getFirestore, limit, or, orderBy, query, QueryConstraint, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from '../core/scoped-firestore';
+import { addDoc, and, collection, deleteDoc, doc, DocumentReference, getDoc, getDocFromServer, getDocs, getDocsFromServer, getFirestore, limit, or, orderBy, query, QueryConstraint, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch } from '../core/scoped-firestore';
 import { ApiService } from '../api.service';
 import { collectionNames } from '../Shareds';
 import { environment } from '../../env';
@@ -36,6 +36,7 @@ import { BranchDailyOrderTableComponent } from '../features/branches/components/
 import { DailyOrderTableFacade } from '../features/branches/components/branch-daily-order-table/branch-daily-order-table.component';
 import { DailyReportTransactionService } from '../features/branches/data/daily-report-transaction.service';
 import { DailyReportCalculatorService } from '../features/inventory/data/daily-report-calculator.service';
+import { InventoryTransfer, InventoryTransferService, TransferDraft, TransferKind, transferDate, transferDayId, transferExpiry } from '../features/inventory/data/inventory-transfer.service';
 import { BranchPageDataService } from '../features/branches/data/branch-page-data.service';
 import { AdminBranchViewService } from '../features/branches/data/admin-branch-view.service';
 import { ProductsReaderService } from '../features/inventory/data/products-reader.service';
@@ -56,6 +57,147 @@ export class BranchComponent {
 
   /** Typed contract exposed to the extracted daily table. */
   readonly dailyTableContext: DailyOrderTableFacade = this;
+
+  transferBranches: { id: string; name: string }[] = [];
+  incomingTransfers: InventoryTransfer[] = [];
+  returnableIncoming: InventoryTransfer[] = [];
+  outgoingTransfers: InventoryTransfer[] = [];
+  transferDrafts = new Map<string, TransferDraft>();
+  transferModalItem: any = null;
+  transferModalBranchId = '';
+  transferModalKind: TransferKind = 'nonReturnable';
+  transferReturnParent: InventoryTransfer | null = null;
+  transferDecisionBusy = '';
+  transferError = '';
+  transferDayState: Record<string, any> = {};
+  transferDayDate = '';
+  blockedTransferDate = '';
+  private stopIncomingTransfers?: () => void;
+  private stopOutgoingTransfers?: () => void;
+
+  isTransferLocked(productId: string): boolean {
+    return Boolean(this.transferDayState?.['lockedProducts']?.[productId]);
+  }
+
+  async onTransferQuantityChange(item: any, index: number): Promise<void> {
+    const quantity = Number(item.pendingTransferQty);
+    if (!item.pendingTransferQty) {
+      this.transferDrafts.delete(item.productId);
+      return;
+    }
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > Number(item.closeStock)) {
+      item.pendingTransferQty = '';
+      this.transferDrafts.delete(item.productId);
+      alert('أدخل كمية صحيحة لا تتجاوز المتبقي.');
+      return;
+    }
+    this.transferModalItem = item;
+    this.transferReturnParent = null;
+    this.transferModalBranchId = this.transferDrafts.get(item.productId)?.destinationBranchId || '';
+    this.transferModalKind = this.transferDrafts.get(item.productId)?.transferKind || 'nonReturnable';
+    this.transferError = '';
+    try {
+      this.transferBranches = await this.inventoryTransfers.branches(this.branch.id);
+      if (!this.transferBranches.length) this.transferError = 'لا يوجد فرع آخر في هذا النشاط.';
+    } catch (error) {
+      this.transferError = 'تعذر تحميل الفروع. أعد المحاولة.';
+    }
+  }
+
+  confirmTransferDraft(): void {
+    const item = this.transferModalItem;
+    const branch = this.transferBranches.find(branch => branch.id === this.transferModalBranchId);
+    if (!item || !branch) { this.transferError = 'اختر الفرع المستلم.'; return; }
+    this.transferDrafts.set(item.productId, {
+      productId: item.productId, productName: item.productName,
+      quantity: Number(item.pendingTransferQty), destinationBranchId: branch.id,
+      destinationBranchName: branch.name, transferKind: this.transferModalKind,
+      ...(this.transferReturnParent ? { returnOfTransferId: this.transferReturnParent.id } : {})
+    });
+    this.transferModalItem = null;
+    this.transferReturnParent = null;
+  }
+
+  cancelTransferDraft(): void {
+    if (this.transferModalItem) {
+      this.transferModalItem.pendingTransferQty = '';
+      this.transferDrafts.delete(this.transferModalItem.productId);
+    }
+    this.transferModalItem = null;
+    this.transferReturnParent = null;
+  }
+
+  startReturn(transfer: InventoryTransfer): void {
+    const outstanding = transfer.quantity - Number(transfer.returnedQuantity || 0);
+    const row = this.combinedData.find((item: any) => item.productId === transfer.productId);
+    if (!this.dateToAddInDaily || !row || this.isReadDailyMode || this.isTransferLocked(transfer.productId) ||
+      Number(row.closeStock) <= 0 || outstanding <= 0) {
+      alert('افتح جرد يوم متاح لهذا الصنف قبل تسجيل الإرجاع.');
+      return;
+    }
+    row.pendingTransferQty = Math.min(outstanding, Number(row.closeStock));
+    this.transferReturnParent = transfer;
+    this.transferModalItem = row;
+    this.transferModalKind = 'nonReturnable';
+    this.transferBranches = [{ id: transfer.sourceBranchId, name: transfer.sourceBranchName }];
+    this.transferModalBranchId = transfer.sourceBranchId;
+    this.transferError = '';
+  }
+
+  async decideTransfer(transfer: InventoryTransfer, accept: boolean): Promise<void> {
+    if (this.transferDecisionBusy || !confirm(accept ? 'تأكيد قبول الكمية المحولة؟' : 'تأكيد رفض التحويل؟')) return;
+    this.transferDecisionBusy = transfer.id;
+    try {
+      await this.inventoryTransfers.decide(transfer.id, this.branch.id, accept);
+      this.incomingTransfers = this.incomingTransfers.filter(item => item.id !== transfer.id);
+      if (accept && this.selectedType?.id === '5' && this.dateToAddInDaily) {
+        if (this.isReadDailyMode) {
+          this.dailyReportService.invalidateReportCache(this.branch.id, '5', this.dateToAddInDaily);
+          await this.getDailyReports(this.dateToAddInDaily, this.dateToAddInDaily);
+          this.combineDataWithReports();
+        } else {
+          const day = transferDate(this.dateToAddInDaily);
+          const fresh = await this.inventoryTransfers.day(this.branch.id, day);
+          for (const item of this.combinedData) {
+            const difference = Number(fresh['acceptedNet']?.[item.productId] || 0) -
+              Number(this.transferDayState['acceptedNet']?.[item.productId] || 0);
+            if (difference) {
+              item.transfer = Number(item.transfer || 0) + difference;
+              item.closeStock = this.calculateClosingStock(item, undefined, item.productUnit || 1);
+            }
+          }
+          this.transferDayState = fresh;
+          this.transferDayDate = day;
+        }
+      }
+    } catch (error: any) {
+      alert(error?.message || 'تعذر تنفيذ الرد على التحويل.');
+    } finally {
+      this.transferDecisionBusy = '';
+    }
+  }
+
+  private watchTransfers(): void {
+    this.stopIncomingTransfers?.();
+    this.stopOutgoingTransfers?.();
+    this.stopIncomingTransfers = this.inventoryTransfers.watchIncoming(this.branch.id,
+      transfers => {
+        this.incomingTransfers = transfers.filter(item => item.status === 'pending' &&
+          item.expiresAt?.toMillis() > Date.now());
+        this.returnableIncoming = transfers.filter(item => item.status === 'accepted' &&
+          item.transferKind === 'returnable' && Number(item.returnedQuantity || 0) < item.quantity);
+      },
+      error => console.error('Unable to load incoming transfers:', error));
+    this.stopOutgoingTransfers = this.inventoryTransfers.watchOutgoing(this.branch.id,
+      transfers => {
+        this.outgoingTransfers = transfers;
+        if (this.blockedTransferDate && !transfers.some(item => item.businessDate === this.blockedTransferDate &&
+          item.status === 'pending' && item.expiresAt?.toMillis() > Date.now())) {
+          void this.initDaily();
+        }
+      },
+      error => console.error('Unable to load outgoing transfers:', error));
+  }
 
   /** Reads individual daily column choices, falling back to older stock settings. */
   get hiddenDailyInventoryColumns(): string[] {
@@ -317,6 +459,7 @@ export class BranchComponent {
     private branchAccountReader: BranchAccountReaderService,
     private dailyReportTransactions: DailyReportTransactionService,
     private dailyReportCalculator: DailyReportCalculatorService,
+    private inventoryTransfers: InventoryTransferService,
     private branchPageData: BranchPageDataService,
     private adminBranchView: AdminBranchViewService,
     private productsReader: ProductsReaderService,
@@ -623,6 +766,9 @@ export class BranchComponent {
       this.surveyCheckTimer = setInterval(() => {
         void this.checkScheduledSurveys();
         void this.refreshExpiryWarnings();
+        if (this.blockedTransferDate && transferExpiry(this.blockedTransferDate).toMillis() <= Date.now()) {
+          void this.initDaily();
+        }
       }, 60_000);
     }
 
@@ -633,6 +779,9 @@ export class BranchComponent {
     if (document.visibilityState === 'visible') {
       void this.checkScheduledSurveys();
       void this.refreshExpiryWarnings();
+      if (this.blockedTransferDate && transferExpiry(this.blockedTransferDate).toMillis() <= Date.now()) {
+        void this.initDaily();
+      }
     }
   }
 
@@ -887,6 +1036,8 @@ export class BranchComponent {
           if (!this.branch) throw new Error('No branch is linked to this account.');
         }
 
+        this.watchTransfers();
+
         // STEP 2: Load the current branch's order context.
         await this.getTypes()
         await this.getProducts()
@@ -1129,6 +1280,7 @@ export class BranchComponent {
     const pId = item.productId || item.id || item._id;
 
     ['staffMeal', 'transfer', 'dameged', 'freeIncrease'].forEach((col) => {
+      if (col === 'transfer') return; // Branch transfers require a recipient and an explicit acceptance.
       const defaultConfig = ConstraintChecker.getDefaultValue(
         this.constraints,
         this.selectedDate,
@@ -1160,6 +1312,8 @@ export class BranchComponent {
     });
   }
   ngOnDestroy(): void {
+    this.stopIncomingTransfers?.();
+    this.stopOutgoingTransfers?.();
     if (this.surveyCheckTimer) clearInterval(this.surveyCheckTimer);
     if (this.sub) this.sub.unsubscribe();
   }
@@ -1859,6 +2013,7 @@ isChangeStatus2(): boolean {
   dailyReportsDates1: any = []
   filteredLocalReports: any
   async getDailyReportsDates(): Promise<void> {
+    this.blockedTransferDate = '';
 
 
     // Get the first and last day of the current month
@@ -1968,6 +2123,16 @@ isChangeStatus2(): boolean {
       // console.log("filterd: : ", itemToDelete);
     }
 
+    if (this.dateToAddInDaily) {
+      const nextDay = transferDate(this.dateToAddInDaily);
+      const priorDay = new Date(Date.parse(`${nextDay}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+      const prior = await this.inventoryTransfers.day(this.branch.id, priorDay);
+      if (Object.keys(prior['pendingProducts'] || {}).length && transferExpiry(priorDay).toMillis() > Date.now()) {
+        this.blockedTransferDate = priorDay;
+        this.dateToAddInDaily = undefined;
+      }
+    }
+
 
 
     // this.selectedDateToAddObject = this.dailyReportsDates1.find((report: any) => {
@@ -2058,6 +2223,21 @@ isChangeStatus2(): boolean {
     await this.getOpeningStock();
     await this.deleteOldDailyReportsDatesIfSixthOfMonth();
     this.combineDataWithReports()
+    if (this.dateToAddInDaily) {
+      this.transferDayDate = transferDate(this.dateToAddInDaily);
+      this.transferDayState = await this.inventoryTransfers.day(this.branch.id, this.transferDayDate);
+      // Accepted incoming transfers are posted to a receiver's new report at save time.
+      for (const item of this.combinedData) {
+        const net = Number(this.transferDayState['acceptedNet']?.[item.productId] || 0);
+        if (net && !this.isReadDailyMode) {
+          item.transfer = Number(item.transfer || 0) + net;
+          item.closeStock = this.calculateClosingStock(item, undefined, item.productUnit || 1);
+        }
+      }
+    } else {
+      this.transferDayState = {};
+      this.transferDayDate = '';
+    }
     this.groupDatesByMonth();
 
   }
@@ -3390,6 +3570,23 @@ isChangeStatus2(): boolean {
   async saveDaily() {
     // STEP 1: A second click must not start another save from the same stale rows.
     if (this.isLoading) return;
+    const reportDay = this.dateToAddInDaily ? transferDate(this.dateToAddInDaily) : '';
+    const drafts = [...this.transferDrafts.values()];
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(new Date()).map(part => [part.type, part.value]));
+    const businessToday = `${todayParts['year']}-${todayParts['month']}-${todayParts['day']}`;
+    if (drafts.length && reportDay !== businessToday) {
+      alert('يمكن إرسال طلب التحويل لجرد اليوم الحالي فقط.');
+      return;
+    }
+    for (const draft of drafts) {
+      const row = this.combinedData.find((item: any) => item.productId === draft.productId);
+      if (!row || Number(row.pendingTransferQty) !== draft.quantity || this.isTransferLocked(draft.productId)) {
+        alert('تغيّرت كمية التحويل أو أصبح الحقل مقفلًا. راجع التحويل قبل الحفظ.');
+        return;
+      }
+    }
     const confirmed = confirm(`هل انت متأكد من تسجيل جميع الاستلامات`);
     if (!confirmed) {
       return
@@ -3402,6 +3599,9 @@ isChangeStatus2(): boolean {
     this.isLoading = true
 
     const newCombinedData = this.dailyReportTransactions.flattenForSave(this.combinedData);
+    const initiallyAppliedNet = this.transferDayDate === reportDay ? this.transferDayState['acceptedNet'] || {} : {};
+    const baseTransfers = new Map(newCombinedData.map((row: any) => [row.productId,
+      Number(row.transfer || 0) - Number(initiallyAppliedNet[row.productId] || 0)]));
 
 
 
@@ -3441,7 +3641,59 @@ isChangeStatus2(): boolean {
       }
 
       // STEP 3: Queue related inventory writes together.
-      const batch = writeBatch(this.apiService.db);
+      const reportTimestamp = this.dateToAddInDaily ? Timestamp.fromDate(this.dateToAddInDaily) : undefined;
+      this.dailyReportUpdates = await this.dailyReportService.getLastupdate(this.branch.id,
+        Timestamp.fromDate(this.normalizeDate(this.dateToAddInDaily!!)), this.apiService);
+      const currentUser = await this.authService.getCurrentUser();
+      if (!currentUser || (!this.authService.isAdmin(currentUser) &&
+        this.branch.data.authUid && currentUser.uid !== this.branch.data.authUid)) {
+        throw new Error('حسابك لا يملك صلاحية حفظ جرد هذا الفرع.');
+      }
+      await runTransaction(this.apiService.db, async transaction => {
+        const dayRef = doc(this.apiService.db, 'inventoryTransferDays', transferDayId(this.branch.id, reportDay));
+        const markerRef = doc(this.apiService.db, 'dailyReportsDates', `${this.branch.id}_${this.selectedType.id}_${reportDay}`);
+        const previousDate = new Date(Date.parse(`${reportDay}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+        const previousRef = doc(this.apiService.db, 'inventoryTransferDays', transferDayId(this.branch.id, previousDate));
+        const destinationRefs = drafts.map(draft => doc(this.apiService.db, 'branches', draft.destinationBranchId));
+        const [daySnapshot, previousSnapshot, markerSnapshot, ...destinations] = await Promise.all([
+          transaction.get(dayRef), transaction.get(previousRef), transaction.get(markerRef),
+          ...destinationRefs.map(reference => transaction.get(reference))
+        ]);
+        if (markerSnapshot.exists()) throw new Error('تم حفظ جرد هذا اليوم بالفعل. حدّث الصفحة.');
+        const previous = previousSnapshot.data();
+        if (previous && Object.keys(previous['pendingProducts'] || {}).length &&
+          transferExpiry(previousDate).toMillis() > Date.now()) {
+          throw new Error('انتظر رد الفرع المستلم على تحويل الأمس أو نهاية اليوم.');
+        }
+        const dayState = daySnapshot.data() || {};
+        const locked = dayState['lockedProducts'] || {};
+        const pending = dayState['pendingProducts'] || {};
+        const currentNet = dayState['acceptedNet'] || {};
+        for (const row of newCombinedData) {
+          const expectedTransfer = Number(baseTransfers.get(row.productId) || 0) + Number(currentNet[row.productId] || 0);
+          if (Number(row.transfer || 0) !== expectedTransfer) {
+            row.transfer = expectedTransfer;
+            row.closeStock = this.calculateClosingStock(row, undefined, row.productUnit || 1);
+          }
+        }
+        for (const draft of drafts) {
+          const row = newCombinedData.find((item: any) => item.productId === draft.productId);
+          if (!row || pending[draft.productId] || locked[draft.productId] ||
+            !Number.isFinite(draft.quantity) || draft.quantity <= 0 || draft.quantity > Number(row.closeStock)) {
+            throw new Error('كمية التحويل غير صالحة أو أن الصنف لديه تحويل سابق.');
+          }
+          if (draft.destinationBranchId === this.branch.id) throw new Error('لا يمكن التحويل إلى الفرع نفسه.');
+          const destination = destinations[drafts.indexOf(draft)];
+          const activities = destination?.data()?.['activityId'];
+          const activityIds = destination?.data()?.['activityIds'];
+          if (!destination?.exists() || destination.data()?.['status'] === 'archived' ||
+            !(activities === currentActivityId() || Array.isArray(activities) && activities.includes(currentActivityId()) ||
+              Array.isArray(activityIds) && activityIds.includes(currentActivityId()))) {
+            throw new Error('الفرع المستلم غير موجود في هذا النشاط.');
+          }
+        }
+        // All reads are complete. The date marker, rows and transfer requests commit together.
+        const batch = transaction;
 
 
       // =========================================================
@@ -3506,9 +3758,7 @@ isChangeStatus2(): boolean {
 
 
       // if (openStockToAdd.length == 0) {
-      const firestoreTimestamp = this.dateToAddInDaily
-        ? Timestamp.fromDate(this.dateToAddInDaily)
-        : undefined;
+      const firestoreTimestamp = reportTimestamp;
 
       this.dailyReportTransactions.queueDailyReports(
         batch,
@@ -3516,7 +3766,8 @@ isChangeStatus2(): boolean {
         this.branch.id,
         this.selectedType.id,
         firestoreTimestamp,
-        newCombinedData
+        newCombinedData,
+        reportDay
       );
       this.dailyReportTransactions.queueMonthlySummaries(
         batch,
@@ -3527,7 +3778,6 @@ isChangeStatus2(): boolean {
       );
 
       ///
-      this.dailyReportUpdates = await this.dailyReportService.getLastupdate(this.branch.id, Timestamp.fromDate(this.normalizeDate(this.dateToAddInDaily!!)), this.apiService)
       // }
       openStockToAdd.forEach((item: any) => {
         const summaryRef = doc(this.apiService.db, collectionNames.openingStock,
@@ -3545,11 +3795,25 @@ isChangeStatus2(): boolean {
         firestoreTimestamp
       );
       // STEP 4: Only a committed report may consume a matching daily-inventory attempt.
-      await batch.commit();
-      if (this.selectedType.id === '5' && firestoreTimestamp) {
-        const reportDate = new Date(firestoreTimestamp.toMillis() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      if (drafts.length) {
+        const updatedPending = { ...pending };
+        for (const draft of drafts) {
+          const id = `${currentActivityId()}_${this.branch.id}_5_${reportDay}_${draft.productId}`;
+          updatedPending[draft.productId] = id;
+          const sourceReportId = `${currentActivityId()}_${this.branch.id}_5_${reportDay}_${draft.productId}`;
+          batch.set(doc(this.apiService.db, 'inventoryTransfers', id), withActivityId({
+            ...draft, sourceBranchId: this.branch.id, sourceBranchName: this.branch.data.name,
+            sourceReportId, businessDate: reportDay, typeId: '5', status: 'pending',
+            expiresAt: transferExpiry(reportDay), createdAt: serverTimestamp()
+          }));
+        }
+        batch.set(dayRef, withActivityId({ branchId: this.branch.id, businessDate: reportDay,
+          pendingProducts: updatedPending, updatedAt: serverTimestamp() }), { merge: true });
+      }
+      });
+      if (this.selectedType.id === '5' && reportTimestamp) {
         try {
-          await this.dailyReportTransactions.consumeDailyInventoryAttempt(this.apiService.db, this.branch.id, reportDate);
+          await this.dailyReportTransactions.consumeDailyInventoryAttempt(this.apiService.db, this.branch.id, reportDay);
         } catch (attemptError) {
           // NOTE: The saved report remains valid; the expiry job also checks its marker.
           console.error('Unable to close daily-inventory attempt after save:', attemptError);

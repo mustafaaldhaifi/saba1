@@ -1,15 +1,17 @@
 import { withActivityId } from '../../../core/activity-context';
+import { currentActivityId } from '../../../core/activity-storage';
 import { Injectable } from '@angular/core';
-import { collection, doc, Firestore, runTransaction, serverTimestamp, Timestamp, WriteBatch } from '../../../core/scoped-firestore';
+import { collection, doc, Firestore, runTransaction, serverTimestamp, Timestamp } from '../../../core/scoped-firestore';
 
 /** Isolated legacy row shape until parent and child product documents are normalized. */
 export type DailyReportDraftRow = any;
+type ReportWriter = { set: (...args: any[]) => unknown; update: (...args: any[]) => unknown };
 
 /** Prepares and queues daily-report transaction data without committing the batch. */
 @Injectable({ providedIn: 'root' })
 export class DailyReportTransactionService {
   /** Queues both cache-invalidation markers written after a daily report save. */
-  queueUpdateMarkers(batch: WriteBatch, database: Firestore, branchId: string, typeId: string, updateId: string, reportDate: Timestamp | undefined): void {
+  queueUpdateMarkers(batch: ReportWriter, database: Firestore, branchId: string, typeId: string, updateId: string, reportDate: Timestamp | undefined): void {
     batch.update(doc(database, 'dailyReportsUpdates', updateId), withActivityId({ updatedAt: Timestamp.now() }));
     batch.set(doc(database, 'latestReportUpdate', `${branchId}_${typeId}`), withActivityId({
       branchId,
@@ -23,15 +25,18 @@ export class DailyReportTransactionService {
    * 1. Use a stable marker ID so deadline enforcement can recheck a concurrent save.
    * 2. Queue all inventory rows for the selected report date.
    */
-  queueDailyReports(batch: WriteBatch, database: Firestore, branchId: string, typeId: string, date: Timestamp | undefined, rows: DailyReportDraftRow[]): void {
+  queueDailyReports(batch: ReportWriter, database: Firestore, branchId: string, typeId: string, date: Timestamp | undefined, rows: DailyReportDraftRow[], businessDate?: string): void {
     // STEP 1: Saudi report dates use UTC+3 throughout the existing branch workflow.
-    const reportDate = new Date((date?.toMillis() ?? Date.now()) + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const reportDate = businessDate || new Date((date?.toMillis() ?? Date.now()) + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
     batch.set(doc(database, 'dailyReportsDates', `${branchId}_${typeId}_${reportDate}`),
-      withActivityId({ branchId, typeId, date, createdAt: serverTimestamp() }));
+      withActivityId({ branchId, typeId, date, businessDate: reportDate, createdAt: serverTimestamp() }));
     // STEP 2: The report marker exists only if every row saves successfully.
     rows.forEach(item => {
       const { productName, ...report } = item;
-      batch.set(doc(collection(database, 'dailyReports')), withActivityId({ ...report, branchId, typeId, date, createdAt: Timestamp.now() }));
+      const rowRef = typeId === '5' && report.productId
+        ? doc(database, 'dailyReports', `${currentActivityId()}_${branchId}_5_${reportDate}_${report.productId}`)
+        : doc(collection(database, 'dailyReports'));
+      batch.set(rowRef, withActivityId({ ...report, branchId, typeId, date, createdAt: Timestamp.now() }));
     });
   }
 
@@ -98,12 +103,12 @@ export class DailyReportTransactionService {
     });
   }
 
-  queueMonthlySummaries(batch: WriteBatch, database: Firestore, branchId: string, rows: DailyReportDraftRow[], date: Date): void {
+  queueMonthlySummaries(batch: ReportWriter, database: Firestore, branchId: string, rows: DailyReportDraftRow[], date: Date): void {
     const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     const day = String(date.getDate()).padStart(2, '0');
     rows.forEach(item => batch.set(doc(database, 'product_monthly_summaries', `${branchId}_${month}_${item.productId}`), withActivityId({
       branchId, productId: item.productId, month,
-      [`days.${day}`]: { openingStock: Number(item.openingStockQnt || 0), received: Number(item.recieved || 0), add: Number(item.add || 0), sales: Number(item.sales || 0), staffMeal: Number(item.staffMeal || 0), transfer: Number(item.transfer || 0), directTransfer: Number(item.directTransfer || item.directTransfere || 0), damaged: Number(item.dameged || 0), canceled: Number(item.canceled || 0), freeIncrease: Number(item.freeIncrease || 0), closeStock: Number(item.closeStock || 0) },
+      [`days.${day}`]: { openingStock: Number(item.openingStockQnt || 0), received: Number(item.recieved || 0), add: Number(item.add || 0), sales: Number(item.sales || 0), staffMeal: Number(item.staffMeal || 0), transfer: Number(item.transfer || 0), pendingTransferQty: Number(item.pendingTransferQty || 0), directTransfer: Number(item.directTransfer || item.directTransfere || 0), damaged: Number(item.dameged || 0), canceled: Number(item.canceled || 0), freeIncrease: Number(item.freeIncrease || 0), closeStock: Number(item.closeStock || 0) },
       updatedAt: Timestamp.now()
     }), { merge: true }));
   }
