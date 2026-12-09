@@ -1098,6 +1098,14 @@ export class BranchComponent {
       productId
     );
   }
+
+  /** Administrator mode may edit manual daily fields despite branch lock rules. */
+  isDailyManualFieldDisabled(itemId: string, columnName: 'staffMeal' | 'transfer', currentDate: string): boolean {
+    if (this.isAdmin) return false;
+    return this.isDisabledDailyField() ||
+      (columnName === 'staffMeal' && this.isItemLocked(itemId)) ||
+      this.isColumnLocked(itemId, columnName, currentDate);
+  }
   applyDefaultValuesToCombinedData(): void {
     if (!this.combinedData || !this.combinedData.length) return;
 

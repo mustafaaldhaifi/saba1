@@ -17,8 +17,7 @@ export interface DailyOrderTableFacade {
   isReadDailyMode: boolean;
   isPositiveNumber(value: unknown): boolean;
   isDisabledDailyField(): boolean;
-  isItemLocked(productId: string): boolean;
-  isColumnLocked(itemId: string, columnName: string, currentDate: string): boolean;
+  isDailyManualFieldDisabled(itemId: string, columnName: 'staffMeal' | 'transfer', currentDate: string): boolean;
   onQuantityChange(
     field: string,
     item: DailyOrderTableRow,
