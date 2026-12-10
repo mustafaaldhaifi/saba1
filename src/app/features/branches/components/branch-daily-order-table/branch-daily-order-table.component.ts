@@ -19,6 +19,9 @@ export interface DailyOrderTableFacade {
   isDisabledDailyField(): boolean;
   isDailyManualFieldDisabled(itemId: string, columnName: 'staffMeal' | 'transfer', currentDate: string): boolean;
   isTransferLocked(productId: string): boolean;
+  isTransferPending(productId: string): boolean;
+  canEnterTransfer(item: DailyOrderTableRow): boolean;
+  transferUnavailableReason(item: DailyOrderTableRow): string;
   onTransferQuantityChange(item: DailyOrderTableRow, index: number): Promise<void>;
   onQuantityChange(
     field: string,

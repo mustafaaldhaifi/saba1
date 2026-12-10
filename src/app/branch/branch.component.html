@@ -56,7 +56,7 @@
     </article>
 </section>
 <div class="inventory-transfer-backdrop" *ngIf="transferModalItem" dir="rtl" role="dialog" aria-modal="true" aria-label="تفاصيل التحويل">
-    <form class="inventory-transfer-dialog" (submit)="$event.preventDefault(); confirmTransferDraft()">
+    <form class="inventory-transfer-dialog" (submit)="$event.preventDefault(); sendTransfer()">
         <h3>تحويل {{ transferModalItem.productName }}</h3>
         <p>الكمية: {{ transferModalItem.pendingTransferQty }}</p>
         <label>الفرع المستلم
@@ -73,8 +73,8 @@
         </label>
         <p *ngIf="transferError" role="alert">{{ transferError }}</p>
         <div class="inventory-transfer-actions">
-            <button type="submit" [disabled]="!transferModalBranchId">تأكيد الاختيار</button>
-            <button type="button" (click)="cancelTransferDraft()">إلغاء</button>
+            <button type="submit" [disabled]="!transferModalBranchId || transferSending">{{ transferSending ? 'جارٍ الإرسال...' : 'إرسال التحويل' }}</button>
+            <button type="button" [disabled]="transferSending" (click)="cancelTransferDraft()">إلغاء</button>
         </div>
     </form>
 </div>

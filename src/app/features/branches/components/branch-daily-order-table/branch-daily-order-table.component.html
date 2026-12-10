@@ -212,11 +212,12 @@
                             <ng-container *ngIf="!item.isSales">
                                 <output *ngIf="item.transfer !== '' && item.transfer != null && item.transfer != 0"
                                     class="daily-computed-value" [attr.aria-label]="'التحويل المعتمد ' + item.transfer">{{ item.transfer }}</output>
-                                <input *ngIf="!context.isReadDailyMode" [attr.tabindex]="6000 + i"
-                                    [disabled]="context.isDailyManualFieldDisabled(item.productId || item.id, 'transfer', context.selectedDate) || context.isTransferLocked(item.productId)"
+                           <input *ngIf="item.transfer === '' || item.transfer == null || item.transfer == 0"
+                               [attr.tabindex]="6000 + i" [disabled]="!context.canEnterTransfer(item)"
+                                    [title]="context.transferUnavailableReason(item)"
                                     [(ngModel)]="item.pendingTransferQty" (change)="context.onTransferQuantityChange(item, i)"
                                     type="number" min="0" step="any" placeholder="تحويل جديد" aria-label="كمية تحويل جديدة">
-                                <small *ngIf="item.pendingTransferQty" class="transfer-pending-label">{{ item.pendingTransferQty }} بانتظار حفظ الجرد</small>
+                                <small *ngIf="context.isTransferPending(item.productId)" class="transfer-pending-label">{{ item.pendingTransferQty }} بانتظار رد الفرع</small>
                             </ng-container>
 
                         </td>
