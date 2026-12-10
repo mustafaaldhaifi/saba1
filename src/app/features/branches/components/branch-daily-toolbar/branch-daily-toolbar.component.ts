@@ -24,7 +24,11 @@ export interface BranchDailyReportGroup {
   templateUrl: './branch-daily-toolbar.component.html'
 })
 export class BranchDailyToolbarComponent {
-  @Input() dates: Date[] = [];
+  dateOptions: Date[] = [];
+  @Input() set dates(values: unknown[] | null | undefined) {
+    this.dateOptions = (values ?? []).map(value => this.asDate(value))
+      .filter((value): value is Date => value !== null);
+  }
   @Input() selectedDate: Date | undefined;
   @Input() branchName = '';
   @Input() reportGroups: Record<string, BranchDailyReportGroup> = {};
@@ -36,6 +40,23 @@ export class BranchDailyToolbarComponent {
   @Output() readonly exportAllNotesRequested = new EventEmitter<BranchDailyReportGroupEvent>();
   @Output() readonly exportCurrentRequested = new EventEmitter<void>();
   @Output() readonly saveChangesRequested = new EventEmitter<void>();
+
+  readonly compareDates = (left: Date | undefined, right: Date | undefined): boolean =>
+    left instanceof Date && right instanceof Date &&
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
+
+  private asDate(value: unknown): Date | null {
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+    if (typeof value === 'string') {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00`) : new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+    if (!value || typeof value !== 'object') return null;
+    const record = value as { date?: unknown; businessDate?: unknown; toDate?: () => Date };
+    if (typeof record.toDate === 'function') return this.asDate(record.toDate());
+    return this.asDate(record.date ?? record.businessDate);
+  }
 }
 
 export interface BranchDailyReportGroupEvent {

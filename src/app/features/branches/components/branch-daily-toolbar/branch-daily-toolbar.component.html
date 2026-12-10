@@ -3,9 +3,10 @@
   <select
     id="branch-daily-date"
     [ngModel]="selectedDate"
+    [compareWith]="compareDates"
     (ngModelChange)="dateChanged.emit($event)"
     class="dropdown form-select">
-    <option *ngFor="let item of dates" [ngValue]="item">Date: {{ item | date:'mediumDate' }}</option>
+    <option *ngFor="let date of dateOptions" [ngValue]="date">Date: {{ date | date:'mediumDate' }}</option>
   </select>
 </div>
 
