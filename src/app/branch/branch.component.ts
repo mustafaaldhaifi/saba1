@@ -3731,7 +3731,13 @@ isChangeStatus2(): boolean {
             row.closeStock = this.calculateClosingStock(row, undefined, row.productUnit || 1);
           }
           const reserved = Number(dayState['reservedQuantities']?.[row.productId] || 0);
-          if (row.closeStock < reserved) throw new Error('المتبقي أقل من تحويل معلق لهذا الصنف.');
+          const closeStock = Number(row.closeStock);
+          if (!Number.isFinite(closeStock) || closeStock < 0) {
+            throw new Error(`الرصيد النهائي للصنف ${row.productName || row.productId} غير صالح (${row.closeStock}). راجع كميات الجرد قبل الحفظ.`);
+          }
+          if (reserved > 0 && closeStock < reserved) {
+            throw new Error(`رصيد ${row.productName || row.productId} (${closeStock}) أقل من التحويل المعلّق (${reserved}).`);
+          }
           row.pendingTransferQty = reserved;
         }
         for (const stock of openStockToAdd) {
