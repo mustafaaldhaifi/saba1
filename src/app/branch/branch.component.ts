@@ -2862,6 +2862,8 @@ isChangeStatus2(): boolean {
 
   processDirectTransfer(): boolean {
     let hasNegative = false;
+    const previousTransfers = new Map(this.combinedData.map((item: any) =>
+      [item.productId, Number(item.directTransfer || 0)]));
     // 1. تصفير القيم لجميع المنتجات قبل الحساب
     this.combinedData.forEach(p => p.directTransfer = "");
 
@@ -2910,6 +2912,14 @@ isChangeStatus2(): boolean {
         }
       });
     });
+    if (this.isReadDailyMode && !this.isDisabledDailyField()) {
+      for (const item of this.combinedData) {
+        if (Number(item.directTransfer || 0) === previousTransfers.get(item.productId)) continue;
+        const index = this.orderDailyToUpdate.findIndex((row: any) => row.productId === item.productId);
+        if (index === -1) this.orderDailyToUpdate.push(item);
+        else this.orderDailyToUpdate[index] = item;
+      }
+    }
     return hasNegative;
   }
 
@@ -5024,11 +5034,14 @@ isChangeStatus2(): boolean {
 
       for (const element of this.orderDailyToUpdate) {
 
+        const nextReportDate = new Date(this.dateToAddInDaily!);
+        nextReportDate.setDate(nextReportDate.getDate() + 1);
         const q1 = query(
           collection(this.apiService.db, collectionNames.dailyReports),
           where("branchId", "==", this.branch.id),
           where("productId", "==", element.productId),
-          where("date", ">=", Timestamp.fromDate(this.dateToAddInDaily!))
+          where("date", ">=", Timestamp.fromDate(this.dateToAddInDaily!)),
+          where("date", "<", Timestamp.fromDate(nextReportDate))
         );
 
         const snapshot1 = await getDocs(q1);
