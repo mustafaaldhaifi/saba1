@@ -3732,9 +3732,6 @@ isChangeStatus2(): boolean {
           }
           const reserved = Number(dayState['reservedQuantities']?.[row.productId] || 0);
           const closeStock = Number(row.closeStock);
-          if (!Number.isFinite(closeStock) || closeStock < 0) {
-            throw new Error(`الرصيد النهائي للصنف ${row.productName || row.productId} غير صالح (${row.closeStock}). راجع كميات الجرد قبل الحفظ.`);
-          }
           if (reserved > 0 && closeStock < reserved) {
             throw new Error(`رصيد ${row.productName || row.productId} (${closeStock}) أقل من التحويل المعلّق (${reserved}).`);
           }
