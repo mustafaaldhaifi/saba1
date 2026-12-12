@@ -5,7 +5,7 @@ import { collectionNames } from './Shareds';
 
 export interface OrderSummary { id: string; branchId: string; typeId: string; status: string; createdAt: Timestamp; }
 export interface OrderUpdate { id: string; updatedAt: Date; }
-interface CachedOrders { city: string; typeId: string; orders: OrderSummary[]; fetchedAt: Date | string; }
+interface CachedOrders { city: string; typeId: string; branchId: string | null; orders: OrderSummary[]; fetchedAt: Date | string; }
 interface SerializedTimestamp { seconds: number; nanoseconds: number; }
 
 /**
@@ -27,14 +27,18 @@ export class OrdersService {
     try { localStorage.removeItem(this.storageKey); } catch { /* Storage may be unavailable. */ }
   }
 
-  getOrdersFromLocal(city: string, typeId: string): CachedOrders | null {
-    const entry = this.ordersInfo.find(item => item.city === city && item.typeId === typeId);
+  getOrdersFromLocal(city: string, typeId: string, branchId: string | null): CachedOrders | null {
+    const entry = this.ordersInfo.find(item =>
+      item.city === city && item.typeId === typeId && item.branchId === branchId
+    );
     return entry ? { ...entry, orders: entry.orders.map(order => ({ ...order, createdAt: this.toTimestamp(order.createdAt) })) } : null;
   }
 
-  updateOrderInLocal(orders: OrderSummary[], city: string, typeId: string): void {
-    const next: CachedOrders = { city, typeId, orders, fetchedAt: new Date() };
-    const index = this.ordersInfo.findIndex(item => item.city === city && item.typeId === typeId);
+  updateOrderInLocal(orders: OrderSummary[], city: string, typeId: string, branchId: string | null): void {
+    const next: CachedOrders = { city, typeId, branchId, orders, fetchedAt: new Date() };
+    const index = this.ordersInfo.findIndex(item =>
+      item.city === city && item.typeId === typeId && item.branchId === branchId
+    );
     this.ordersInfo = index === -1 ? [...this.ordersInfo, next] : this.ordersInfo.map((item, i) => i === index ? next : item);
     this.saveCache();
   }
@@ -52,7 +56,7 @@ export class OrdersService {
   }
 
   async getOrders(city: string, typeId: string, branchId: string | null, update: OrderUpdate, api: ApiService): Promise<OrderSummary[]> {
-    const cached = this.getOrdersFromLocal(city, typeId);
+    const cached = this.getOrdersFromLocal(city, typeId, branchId);
     if (cached && update.updatedAt.getTime() <= new Date(cached.fetchedAt).getTime()) return cached.orders;
     const constraints: QueryConstraint[] = [
       branchId ? where('branchId', '==', branchId) : where('city', '==', city),
@@ -63,7 +67,7 @@ export class OrdersService {
       const data = document.data();
       return { id: document.id, branchId: String(data['branchId'] ?? ''), typeId: String(data['typeId'] ?? ''), status: String(data['status'] ?? ''), createdAt: this.toTimestamp(data['createdAt']) };
     });
-    this.updateOrderInLocal(orders, city, typeId);
+    this.updateOrderInLocal(orders, city, typeId, branchId);
     return orders;
   }
 
