@@ -1187,6 +1187,8 @@ export class BranchComponent {
     this.orderUpdates = result.update;
     this.preOrders = result.orders;
 
+    console.log('pre',this.preOrders);
+    
     if (this.preOrders.length > 0) {
       this.selectedPreOrder = this.preOrders[0].createdAt
     }
@@ -4970,20 +4972,7 @@ isChangeStatus2(): boolean {
 
 
         const parentDocRef = doc(this.apiService.db, collectionNames.dailyReports, dailyReportId);
-
-        const parentDocSnap = await getDoc(parentDocRef);
-
-        if (parentDocSnap.exists()) {
-        } else {
-        }
-
         batch1.update(parentDocRef, withActivityId(updatedParentProduct));
-
-        const parentDocSnap1 = await getDoc(parentDocRef);
-
-        if (parentDocSnap.exists()) {
-        } else {
-        }
       }
 
       // تحديث ملخص المنتجات (الرئيسية والفرعية معاً)
@@ -5515,4 +5504,52 @@ isChangeStatus2(): boolean {
     // تقدر تضيف تحقق إضافي هنا إذا تحتاج
   }
 
+  async changeBranchReceiptStatus(select: HTMLSelectElement): Promise<void> {
+  const order = this.selectedPreOrder;
+  const oldStatus = String(order?.status ?? '0');
+  const status = select.value;
+
+  if (!['0', '1'].includes(status) || !order?.id ||
+      !this.branch?.id || !this.orderUpdates?.id || this.isToAddMode) {
+    select.value = oldStatus;
+    return;
+  }
+
+  this.isLoading = true;
+
+  try {
+    const user = await this.authService.getCurrentUser();
+    if (!user || !this.authService.isAdmin(user)) {
+      throw new Error('Administrator access required');
+    }
+
+    const orderRef = doc(this.apiService.db, collectionNames.orders, order.id);
+    const snapshot = await getDocFromServer(orderRef);
+
+    if (!snapshot.exists() ||
+        snapshot.data()['branchId'] !== this.branch.id ||
+        snapshot.data()['typeId'] !== this.selectedType.id) {
+      throw new Error('The selected order does not belong to this branch and type');
+    }
+
+    const batch = writeBatch(this.apiService.db);
+    batch.update(orderRef, withActivityId({ status }));
+    batch.update(
+      doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id),
+      withActivityId({ updatedAt: serverTimestamp() })
+    );
+
+    await batch.commit();
+
+    order.status = status;
+    const item = this.preOrders.find((o: any) => o.id === order.id);
+    if (item) item.status = status;
+  } catch (error) {
+    select.value = oldStatus;
+    console.error('فشل تغيير حالة الاستلام:', error);
+    alert('تعذر حفظ حالة استلام التاريخ');
+  } finally {
+    this.isLoading = false;
+  }
+}
 }

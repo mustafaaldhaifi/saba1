@@ -98,6 +98,18 @@
     (exportRequested)="exportPdf()"
     (newOrderRequested)="startNewOrder($event)">
 </app-branch-date-actions>
+<label *ngIf="isAdminAccount && selectedType?.id !== '5'
+              && !isToAddMode && selectedPreOrder?.id">
+  حالة استلام التاريخ المحدد:
+  <select
+    #receiptStatus
+    [value]="selectedPreOrder.status"
+    [disabled]="isLoading"
+    (change)="changeBranchReceiptStatus(receiptStatus)">
+    <option value="0">لم يُسجّل الاستلام</option>
+    <option value="1">تم الاستلام</option>
+  </select>
+</label>
 
 <app-branch-order-context [selectedDate]="selectedDate" [branchName]="selectedBranchName"></app-branch-order-context>
 

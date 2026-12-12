@@ -1,6 +1,9 @@
 import { activityStorage } from '../core/activity-storage';
-import { activityIdFromPath, activityPath, withActivityId } from '../core/activity-context';
-
+import {
+  activityIdFromPath,
+  activityPath,
+  withActivityId,
+} from '../core/activity-context';
 
 import { Component, Inject, OnInit, PLATFORM_ID } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -24,28 +27,35 @@ import {
   serverTimestamp,
   getDoc,
   and,
-  setDoc
-} from "../core/scoped-firestore";
+  setDoc,
+} from '../core/scoped-firestore';
 import { ApiService } from '../api.service';
 import { PdfReportService } from '../features/reports/data/pdf-report.service';
 import { DailyExcelReportService } from '../features/reports/data/daily-excel-report.service';
 import { DashboardToolbarComponent } from '../features/dashboard/components/dashboard-toolbar/dashboard-toolbar.component';
-import { DashboardFiltersComponent, DashboardDateFilter } from '../features/dashboard/components/dashboard-filters/dashboard-filters.component';
+import {
+  DashboardFiltersComponent,
+  DashboardDateFilter,
+} from '../features/dashboard/components/dashboard-filters/dashboard-filters.component';
 import { environment } from '../../env';
 import { collectionNames } from '../Shareds';
 import { ProductsService } from '../products.service';
-import { OrdersService } from '../orders.service copy';
 import { BranchesService } from '../branches.service';
-import { DashboardOrderType, DashboardTypesService } from '../features/dashboard/data/dashboard-types.service';
+import {
+  DashboardOrderType,
+  DashboardTypesService,
+} from '../features/dashboard/data/dashboard-types.service';
 import { DashboardSettingsService } from '../features/dashboard/data/dashboard-settings.service';
-import { DashboardOpenDate, DashboardOpenDatesService } from '../features/dashboard/data/dashboard-open-dates.service';
+import {
+  DashboardOpenDate,
+  DashboardOpenDatesService,
+} from '../features/dashboard/data/dashboard-open-dates.service';
 import { BranchesReaderService } from '../features/branches/data/branches-reader.service';
 import { AdminBranchViewService } from '../features/branches/data/admin-branch-view.service';
 import { ProductsReaderService } from '../features/inventory/data/products-reader.service';
 import { OrdersReaderService } from '../features/orders/data/orders-reader.service';
 import { OrderSubmissionsService } from '../features/orders/data/order-submissions.service';
 import { OrderRetentionService } from '../features/orders/data/order-retention.service';
-
 
 interface Product {
   unitF: any;
@@ -57,7 +67,7 @@ interface Product {
 interface Branch {
   id: string;
   name: string;
-  order: number
+  order: number;
 }
 
 interface Order {
@@ -69,7 +79,7 @@ interface Order {
   productId: string;
   branchId: string;
   cashValue: number;
-  isCashEnabled: any
+  isCashEnabled: any;
 }
 
 interface PreOrder {
@@ -89,67 +99,80 @@ interface GroupedPreOrder {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule, CommonModule, DashboardToolbarComponent, DashboardFiltersComponent],
+  imports: [
+    FormsModule,
+    CommonModule,
+    DashboardToolbarComponent,
+    DashboardFiltersComponent,
+  ],
   templateUrl: './dashboard.component.html',
-  styleUrls: ['./dashboard.component.css']
+  styleUrls: ['./dashboard.component.css'],
 })
 export class DashboardComponent implements OnInit {
   resetStorage() {
-    activityStorage.removeItem("branches")
+    activityStorage.removeItem('branches');
     location.reload();
   }
 
   goToBranch(branch: Branch) {
     console.log(branch);
 
-    activityStorage.setItem("selectedBranch", JSON.stringify(branch));
+    activityStorage.setItem('selectedBranch', JSON.stringify(branch));
     this.adminBranchView.selectBranch(branch.id);
     this.router.navigate([activityPath('branch', this.router.url)]);
   }
 
-
   async reset(branch: Branch) {
-    this.isLoading = true
+    this.isLoading = true;
 
     // const bra
-    const orders = this.preOrders.find((order: any) => order.createdAt === this.selectedDatey.createdAt)?.orders
-    console.log("branchId : ", branch.id);
+    const orders = this.preOrders.find(
+      (order: any) => order.createdAt === this.selectedDatey.createdAt,
+    )?.orders;
+    console.log('branchId : ', branch.id);
 
-    console.log("orders : ", orders);
-    const orderId = orders?.find((order: any) => order.branchId == branch.id)!!.id
-    console.log("order id to delete: ",);
+    console.log('orders : ', orders);
+    const orderId = orders?.find((order: any) => order.branchId == branch.id)!!
+      .id;
+    console.log('order id to delete: ');
 
-    const ordersBranch = this.orders.filter((order: any) =>
-      order.branchId === branch.id && order.id
+    const ordersBranch = this.orders.filter(
+      (order: any) => order.branchId === branch.id && order.id,
       // order.productId === productId
     );
-    console.log("ordersBranch To delete", ordersBranch);
+    console.log('ordersBranch To delete', ordersBranch);
 
     const batch = writeBatch(this.apiService.db);
 
-
     try {
+      // ✅ Corrected document path for updating
+      const docRef2 = doc(
+        this.apiService.db,
+        'orderUpdates',
+        this.orderUpdates.id,
+      );
 
-      // ✅ Corrected document path for updating 
-      const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
-
-      batch.update(docRef2, withActivityId({
-        updatedAt: Timestamp.now(),
-      }));
+      batch.update(
+        docRef2,
+        withActivityId({
+          updatedAt: Timestamp.now(),
+        }),
+      );
 
       if (orderId) {
         batch.delete(doc(this.apiService.db, collectionNames.orders, orderId));
       }
       // First process all orders deletions
       for (const element of ordersBranch) {
-        batch.delete(doc(this.apiService.db, collectionNames.branchesOrders, element.id!!));
+        batch.delete(
+          doc(this.apiService.db, collectionNames.branchesOrders, element.id!!),
+        );
         // console.log("deleteOrderId", order.id);
       }
       // Commit the batch once after all operations are added
       await batch.commit();
 
-      console.log("success");
-
+      console.log('success');
     } catch (error) {
       console.error('Error deleting orders:', error);
       throw error;
@@ -175,13 +198,10 @@ export class DashboardComponent implements OnInit {
     // console.log('sss', data[1][44]);
     // console.log('sss', data[1].length);
 
-
-
-
     const date = this.selectedDatey.createdAt.toDate();
 
     const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const isMonthally = this.selectedType.id == 'WbAP06wLDRvZFTYUtkjU'
+    const isMonthally = this.selectedType.id == 'WbAP06wLDRvZFTYUtkjU';
 
     console.log('isMonthally', isMonthally);
     this.pdfReports.exportBranchReport({
@@ -189,22 +209,18 @@ export class DashboardComponent implements OnInit {
       date: formattedDate,
       branchName: branch.name,
       typeName: this.selectedType.nameEn,
-      isMonthly: isMonthally
+      isMonthly: isMonthally,
     });
   }
   async addTemp() {
-
     // try {
     //   const db = getFirestore();
     //   const batch = writeBatch(db);
     //   const q = query(collection(db, "products"))
     //   const snapshot = await getDocs(q);
-
     //   // console.log(snapshot.docs);
-
     //   const typeId = this.selectedType.id
     //   // console.log("ty",typeId);
-
     //   snapshot.docs.forEach(docSnap => {
     //     const docRef = doc(db, 'products', docSnap.id);
     //     // batch.set(docRef, { typeId: typeId }, { merge: true });
@@ -212,38 +228,32 @@ export class DashboardComponent implements OnInit {
     //   });
     //   await batch.commit()
     //   console.log("done");
-
     // } catch (error) {
     //   console.log(error);
-
     // }
-
-
     // batch.set(docRef, {
     //   branchId: order.branchId,
     //   createdAt: this.selectedDate
     // });
   }
   async onSelectTypeChange() {
-
-
-    this.isLoading = true
+    this.isLoading = true;
     if (this.types.length > 0) {
       // this.selectedType = this.types[0]
-      this.selectedDatey = null
+      this.selectedDatey = null;
 
       this.isOn = null;
-      this.isGetData = false
-      this.datesToAdd = []
-      this.data = []
-      this.orders = []
-      await this.getSharedData(false)
+      this.isGetData = false;
+      this.datesToAdd = [];
+      this.data = [];
+      this.orders = [];
+      await this.getSharedData(false);
       if (this.selectedType?.id == '5') {
         await this.fetchLastEntryDates();
       }
       // await this.getPreOrders()
     }
-    this.isLoading = false
+    this.isLoading = false;
   }
   changeOrderType(type: DashboardOrderType): void {
     this.selectedType = type;
@@ -257,39 +267,40 @@ export class DashboardComponent implements OnInit {
     this.isLoading = true;
     // throw new Error('Method not implemented.');
     const db = getFirestore();
-    const q = query(collection(db, "branchesOrders"),
-      where("branchId", '==', _t90.id),
-      orderBy("createdAt", "desc"));
+    const q = query(
+      collection(db, 'branchesOrders'),
+      where('branchId', '==', _t90.id),
+      orderBy('createdAt', 'desc'),
+    );
     const snapshot = await getDocs(q);
 
-    const d = snapshot.docs.map(doc => ({
+    const d = snapshot.docs.map((doc) => ({
       id: doc.id,
       data: doc.data(),
-      date: doc.data()['createdAt'].toDate()
+      date: doc.data()['createdAt'].toDate(),
     }));
 
-    const f = d.filter((p: any) => p.data.status == '0')
+    const f = d.filter((p: any) => p.data.status == '0');
   }
   getId2(branch: any) {
-    alert()
+    alert();
     // throw new Error('Method not implemented.');
-    console.log("b-id", branch);
-
+    console.log('b-id', branch);
   }
   changePassword(branch: any) {
-    const newPassword = window.prompt(`Please enter new password for ${branch.name}:`);
+    const newPassword = window.prompt(
+      `Please enter new password for ${branch.name}:`,
+    );
     if (newPassword) {
-
-
     }
   }
   async deleteOpenDate(id: string): Promise<void> {
     this.isLoading = true;
     try {
       await this.dashboardOpenDates.deleteOpenDate(id);
-      this.datesToAdd = this.datesToAdd.filter(item => item.id !== id);
+      this.datesToAdd = this.datesToAdd.filter((item) => item.id !== id);
     } catch (error) {
-      console.error("Error deleting document:", error);
+      console.error('Error deleting document:', error);
     } finally {
       this.isLoading = false;
     }
@@ -302,14 +313,19 @@ export class DashboardComponent implements OnInit {
       const openDate = await this.dashboardOpenDates.addOpenDate(
         this.selectedType.id,
         new Date(this.date3),
-        this.selectedCity
+        this.selectedCity,
       );
       this.date3 = '';
       this.datesToAdd.push(openDate);
-      this.datesToAdd.sort((left, right) => left.createdAt.toMillis() - right.createdAt.toMillis());
+      this.datesToAdd.sort(
+        (left, right) => left.createdAt.toMillis() - right.createdAt.toMillis(),
+      );
     } catch (error) {
       console.error('Error in addOpenDate:', error);
-      this.openDateMessage = error instanceof Error ? error.message : 'تعذر إضافة التاريخ. حاول مرة أخرى.';
+      this.openDateMessage =
+        error instanceof Error
+          ? error.message
+          : 'تعذر إضافة التاريخ. حاول مرة أخرى.';
     } finally {
       this.isLoading = false;
     }
@@ -317,120 +333,146 @@ export class DashboardComponent implements OnInit {
 
   getStatusColor(status: any): string {
     switch (status) {
-      case '1': return '#9fff9f';   // تم استلامها
-      case '2': return 'red';     // لم يتم استلامها
+      case '1':
+        return '#9fff9f'; // تم استلامها
+      case '2':
+        return 'red'; // لم يتم استلامها
       // case '3': return 'orange';  // كمية غير مطابقة
-      case '4': return 'blue';
-      case '5': return 'gold';
+      case '4':
+        return 'blue';
+      case '5':
+        return 'gold';
       // case '': return 'white';   // غير مطلوبة
-      case '0': return 'white';   // غير مطلوبة
+      case '0':
+        return 'white'; // غير مطلوبة
 
       // غير مطلوبة
-      default: return 'orange';  // Default color
+      default:
+        return 'orange'; // Default color
     }
   }
   async moveDate() {
-    this.isLoading = true
+    this.isLoading = true;
     const db = getFirestore();
     const batch = writeBatch(db);
-    const date = new Date("2025-04-08")
-    console.log("date", date);
+    const date = new Date('2025-04-08');
+    console.log('date', date);
 
-    const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-
-    // Get the date at 23:59:59.999 local time
-    const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
-    // throw new Error('Method not implemented.');
-    const q = query(collection(db, "branchesOrders"),
-      where("city", '==', this.selectedCity),
-      where("createdAt", ">=", Timestamp.fromDate(startOfDay)),
-      where("createdAt", "<=", Timestamp.fromDate(endOfDay)),
+    const startOfDay = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
     );
 
+    // Get the date at 23:59:59.999 local time
+    const endOfDay = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      23,
+      59,
+      59,
+      999,
+    );
+    // throw new Error('Method not implemented.');
+    const q = query(
+      collection(db, 'branchesOrders'),
+      where('city', '==', this.selectedCity),
+      where('createdAt', '>=', Timestamp.fromDate(startOfDay)),
+      where('createdAt', '<=', Timestamp.fromDate(endOfDay)),
+    );
 
     const snapshot = await getDocs(q);
     // 3. Add update operations to the batch
     snapshot.docs.forEach((doc) => {
       const docRef = doc.ref; // Reference to the document
-      batch.update(docRef, withActivityId({
-        createdAt: Timestamp.fromDate(new Date("2025-04-07")) // Your new date
-      }));
+      batch.update(
+        docRef,
+        withActivityId({
+          createdAt: Timestamp.fromDate(new Date('2025-04-07')), // Your new date
+        }),
+      );
     });
 
-    const q1 = query(collection(db, "orders"),
-      where("city", '==', this.selectedCity),
-      where("createdAt", ">=", Timestamp.fromDate(startOfDay)),
-      where("createdAt", "<=", Timestamp.fromDate(endOfDay)),
+    const q1 = query(
+      collection(db, 'orders'),
+      where('city', '==', this.selectedCity),
+      where('createdAt', '>=', Timestamp.fromDate(startOfDay)),
+      where('createdAt', '<=', Timestamp.fromDate(endOfDay)),
     );
-
 
     const snapshot1 = await getDocs(q1);
     // 3. Add update operations to the batch
     snapshot1.docs.forEach((doc) => {
       const docRef = doc.ref; // Reference to the document
-      batch.update(docRef, withActivityId({
-        createdAt: Timestamp.fromDate(new Date("2025-04-07")) // Your new date
-      }));
+      batch.update(
+        docRef,
+        withActivityId({
+          createdAt: Timestamp.fromDate(new Date('2025-04-07')), // Your new date
+        }),
+      );
     });
 
     // 4. Commit the batch
     await batch.commit();
 
-    this.isLoading = false
+    this.isLoading = false;
     console.log('Batch update successful!');
   }
   onMoveChange(arg0: any) {
     // throw new Error('Method not implemented.');
     console.log(arg0.toDate());
-
   }
   async changeCity(event: any) {
-    this.selectedCity = event
-    this.isLoading = true
+    this.selectedCity = event;
+    this.isLoading = true;
 
     if (this.selectedCity == 'all') {
-
       const ryadBranches = await this.fetchBranchesByName('ryad');
       const otherBranches = await this.fetchBranchesByName('other');
 
       this.branches = [...ryadBranches, ...otherBranches];
-
     } else {
-
-
       if (this.types.length > 0) {
-        this.selectedType = this.types[0]
-        this.selectedDatey = null
+        this.selectedType = this.types[0];
+        this.selectedDatey = null;
         this.isOn = null;
-        this.isGetData = false
-        this.datesToAdd = []
-        this.data = []
-        this.orders = []
-        await this.getSharedData()
+        this.isGetData = false;
+        this.datesToAdd = [];
+        this.data = [];
+        this.orders = [];
+        await this.getSharedData();
         if (this.selectedType?.id == '5') {
           await this.fetchLastEntryDates();
         }
       }
-
     }
-    this.isLoading = false
+    this.isLoading = false;
   }
-
 
   isLoading = false;
   isAdmin = false;
   activities: { id: string; name: string }[] = [];
   activitiesError = false;
-  get currentActivityId(): string { return activityIdFromPath(this.router.url); }
+  get currentActivityId(): string {
+    return activityIdFromPath(this.router.url);
+  }
 
   private async loadActivities(): Promise<void> {
     try {
-      const snapshot = await getDocs(collection(this.apiService.db, 'activities'));
-      this.activities = snapshot.docs.map(item => ({
-        id: item.id,
-        name: typeof item.data()['name'] === 'string' && item.data()['name'].trim()
-          ? item.data()['name'] : item.id
-      })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+      const snapshot = await getDocs(
+        collection(this.apiService.db, 'activities'),
+      );
+      this.activities = snapshot.docs
+        .map((item) => ({
+          id: item.id,
+          name:
+            typeof item.data()['name'] === 'string' &&
+            item.data()['name'].trim()
+              ? item.data()['name']
+              : item.id,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
       this.activitiesError = false;
     } catch (error) {
       console.error('Unable to load activities:', error);
@@ -439,20 +481,21 @@ export class DashboardComponent implements OnInit {
   }
 
   switchActivity(id: string): void {
-    if (id !== this.currentActivityId && this.activities.some(activity => activity.id === id)) {
+    if (
+      id !== this.currentActivityId &&
+      this.activities.some((activity) => activity.id === id)
+    ) {
       window.location.assign(`/${encodeURIComponent(id)}/dashboard`);
     }
   }
-  isGetData = false
+  isGetData = false;
 
   selectedDatey: any;
-
 
   data: any[] = [];
   branches: Branch[] = [];
   orders: Order[] = [];
   types: DashboardOrderType[] = [];
-
 
   preOrders: GroupedPreOrder[] = [];
   actualPreOrders: PreOrder[] = [];
@@ -461,20 +504,18 @@ export class DashboardComponent implements OnInit {
   productsToUpdate: Product[] = [];
   ordersToAdd: Order[] = [];
   ordersToUpdate: Order[] = [];
-  selectedCity = "ryad"
+  selectedCity = 'ryad';
   selectedType!: DashboardOrderType;
-  movableDate: any
+  movableDate: any;
 
-  productUpdates: any
-
-
+  productUpdates: any;
 
   orderMap: Map<string, any> = new Map();
   branchLastEntryDates: Map<string, Date> = new Map();
 
-  ifHasChanges = false
+  ifHasChanges = false;
 
-  version: any
+  version: any;
   constructor(
     private authService: AuthService,
     private router: Router,
@@ -482,7 +523,6 @@ export class DashboardComponent implements OnInit {
     @Inject(PLATFORM_ID) private platformId: Object,
     private apiService: ApiService,
     private productService: ProductsService,
-    private orderService: OrdersService,
     private branchService: BranchesService,
     private dashboardTypes: DashboardTypesService,
     private dashboardSettings: DashboardSettingsService,
@@ -494,46 +534,46 @@ export class DashboardComponent implements OnInit {
     private orderRetention: OrderRetentionService,
     private pdfReports: PdfReportService,
     private dailyExcelReports: DailyExcelReportService,
-
   ) {
-    this.version = environment.version
+    this.version = environment.version;
   }
 
-  date3: any
-
+  date3: any;
 
   getDetail(branch: any) {
     if (this.selectedDatey && this.selectedDatey.createdAt) {
-      const orders = this.preOrders.find((order: any) => order.createdAt === this.selectedDatey.createdAt)?.orders
+      const orders = this.preOrders.find(
+        (order: any) => order.createdAt === this.selectedDatey.createdAt,
+      )?.orders;
       // console.log("branchId : ", branch.id);
 
-      const data = orders!!.find((order: any) => order.branchId == branch.id)
-      return data
+      const data = orders!!.find((order: any) => order.branchId == branch.id);
+      return data;
     }
 
-    return null
+    return null;
   }
 
   printOrderDetail(branch: any) {
     if (this.selectedDatey && this.selectedDatey.createdAt) {
-      const orders = this.preOrders.find((order: any) => order.createdAt === this.selectedDatey.createdAt)?.orders
+      const orders = this.preOrders.find(
+        (order: any) => order.createdAt === this.selectedDatey.createdAt,
+      )?.orders;
       // console.log("branchId : ", branch.id);
 
-      const data = orders!!.find((order: any) => order.branchId == branch.id)
+      const data = orders!!.find((order: any) => order.branchId == branch.id);
 
-      console.log("order", data);
+      console.log('order', data);
 
-      const a = this.orders.filter((order: any) =>
-        order.branchId === branch.id
+      const a = this.orders.filter(
+        (order: any) => order.branchId === branch.id,
       );
       // console.log("order":this.preOrders.find);
 
-      console.log("branch: ", branch);
+      console.log('branch: ', branch);
 
-      console.log("orderBranch: ", a);
+      console.log('orderBranch: ', a);
     }
-
-
   }
 
   isDateValid(): boolean {
@@ -550,20 +590,16 @@ export class DashboardComponent implements OnInit {
 
     regex = /^\d{4}-\d{2}-\d{2}$/;
 
-
     if (!regex.test(this.date3)) return false;
 
     const date = new Date(this.date3);
     return !isNaN(date.getTime());
   }
 
-
   async ngOnInit(): Promise<void> {
-
     if (isPlatformBrowser(this.platformId)) {
       await this.checkAuthStatus();
     }
-
 
     // console.log("getting data", this.isAdmin);
 
@@ -595,15 +631,14 @@ export class DashboardComponent implements OnInit {
     }
   }
   ifEnabledSearech() {
-
     if (this.selectedType && this.selectedType.id == '5') {
-      return true
+      return true;
     }
 
     if (this.selectedDatey && this.selectedCity && this.selectedType) {
-      return true
+      return true;
     }
-    return false
+    return false;
   }
 
   async getSharedData(getTypes = true) {
@@ -618,7 +653,7 @@ export class DashboardComponent implements OnInit {
         this.getPreOrders(),
         this.getDatesToAdd(),
         this.getSettings(),
-        (await this.fetchBranches()).sort((a, b) => a.order - b.order)
+        (await this.fetchBranches()).sort((a, b) => a.order - b.order),
       ]);
 
       // تخزين النتائج بعد الجلب
@@ -627,12 +662,10 @@ export class DashboardComponent implements OnInit {
       // يمكن تنفيذ أشياء أخرى هنا بعد استكمال كل البيانات المطلوبة
       // await this.getData();
       // await this.search();
-
     } catch (error) {
       console.error('Error fetching shared data:', error);
     }
   }
-
 
   // async getSharedData(getTypes = true) {
   //   if (getTypes) {
@@ -649,43 +682,43 @@ export class DashboardComponent implements OnInit {
   //   // await this.search()
   // }
 
-
   async getFirstData() {
-    this.isLoading = true
+    this.isLoading = true;
     try {
-
       // this.isLoading = true
-      await this.getSharedData()
+      await this.getSharedData();
       if (this.selectedType?.id == '5') {
         await this.fetchLastEntryDates();
       }
       this.addMissingOrders();
     } catch (error) {
-      console.error("Error fetching data:", error);
+      console.error('Error fetching data:', error);
     } finally {
       this.isLoading = false;
     }
   }
 
   async updateCreatedAtValue(item: any) {
-    this.isLoading = true
+    this.isLoading = true;
     const ref = doc(this.apiService.db, 'products', item.id);
 
     const newTimestamp = new Timestamp(
       item.createdAt.seconds,
-      item.createdAt.nanoseconds
+      item.createdAt.nanoseconds,
     );
 
     try {
-      await updateDoc(ref, withActivityId({
-        createdAt: newTimestamp
-      }));
+      await updateDoc(
+        ref,
+        withActivityId({
+          createdAt: newTimestamp,
+        }),
+      );
       console.log(`✅ Updated createdAt for ${item.id}`);
     } catch (error) {
       console.error(`❌ Error updating document ${item.id}:`, error);
     } finally {
-      this.isLoading = false
-
+      this.isLoading = false;
     }
   }
 
@@ -700,7 +733,6 @@ export class DashboardComponent implements OnInit {
   async search(): Promise<void> {
     this.isLoading = true;
     try {
-
       // await Promise.all([
       //   await this.getDatesToAdd(),
       //   await this.getSettings()
@@ -711,10 +743,9 @@ export class DashboardComponent implements OnInit {
       // if (!this.selectedDatey) {
       //   this.selectedDatey = Timestamp.now()
       // }
-      console.log("seleele", this.selectedDatey);
+      console.log('seleele', this.selectedDatey);
 
-      this.data = await this.fetchProducts()
-
+      this.data = await this.fetchProducts();
 
       if (this.selectedType.id == '5') {
         // الخطوة 1: نسخ البيانات الأصلية مؤقتًا
@@ -723,9 +754,9 @@ export class DashboardComponent implements OnInit {
         // الخطوة 2: استخراج المنتجات الرئيسية
         const mainProducts = allProducts
           .filter((p: any) => !p.parentProduct)
-          .map(p => ({
+          .map((p) => ({
             ...p,
-            subProducts: [] // نضيف مصفوفة للفرعيات
+            subProducts: [], // نضيف مصفوفة للفرعيات
           }));
 
         // الخطوة 3: إنشاء خريطة للوصول السريع للمنتجات الرئيسية
@@ -745,33 +776,31 @@ export class DashboardComponent implements OnInit {
         this.data = mainProducts;
       }
 
-
       // for (const item of this.data) {
       //   await this.updateCreatedAtValue(item);
       // }
       console.log('products', this.data);
 
-
       if (this.selectedDatey) {
         const { startTimestamp, endTimestamp } = this.getDateRangeTimestamps(
-          this.selectedDatey.createdAt.toDate()
+          this.selectedDatey.createdAt.toDate(),
         );
 
         const [orders] = await Promise.all([
           this.selectedType.id !== '5'
             ? this.fetchOrders(startTimestamp, endTimestamp)
-            : Promise.resolve([]) // fallback if type is '5'
+            : Promise.resolve([]), // fallback if type is '5'
         ]);
 
         if (this.selectedType.id !== '5') {
           this.orders = orders;
           console.log(orders);
 
-          this.orders.forEach(order => {
+          this.orders.forEach((order) => {
             const key = `${order.branchId}_${order.productId}`;
             this.orderMap.set(key, order);
           });
-          console.log("maps", this.orderMap);
+          console.log('maps', this.orderMap);
           this.addMissingOrders();
         }
 
@@ -786,7 +815,6 @@ export class DashboardComponent implements OnInit {
 
       // }
 
-
       // const [products, orders] = await Promise.all([
       //   this.fetchProducts(),
       //   this.selectedType.id !== '5'
@@ -795,11 +823,6 @@ export class DashboardComponent implements OnInit {
       // ]);
       // console.log("bb", branches);
       // console.log("58oo", orders);
-
-
-
-
-
 
       // // this.branches = branches;
       // this.data = products;
@@ -816,24 +839,23 @@ export class DashboardComponent implements OnInit {
           // console.log("maps", this.orderMap);
           // this.addMissingOrders();
           await this.fetchLastEntryDates();
-        }
-        else {
+        } else {
           await this.getDailyReportsDates();
         }
       }
 
-
-
-      this.isGetData = true
+      this.isGetData = true;
     } catch (error) {
-      console.error("Error fetching data:", error);
+      console.error('Error fetching data:', error);
     } finally {
       this.isLoading = false;
     }
   }
 
-
-  private getDateRangeTimestamps(date: Date): { startTimestamp: Timestamp; endTimestamp: Timestamp } {
+  private getDateRangeTimestamps(date: Date): {
+    startTimestamp: Timestamp;
+    endTimestamp: Timestamp;
+  } {
     // const startOfDay = new Date(date);
     // startOfDay.setUTCHours(0, 0, 0, 0);
 
@@ -846,18 +868,32 @@ export class DashboardComponent implements OnInit {
     // };
 
     // Get the date at midnight local time
-    console.log("dddd", date);
+    console.log('dddd', date);
 
-    const startOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const startOfDay = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+    );
 
     // Get the date at 23:59:59.999 local time
-    const endOfDay = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+    const endOfDay = new Date(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      23,
+      59,
+      59,
+      999,
+    );
 
     return {
       startTimestamp: new Timestamp(Math.floor(startOfDay.getTime() / 1000), 0),
-      endTimestamp: new Timestamp(Math.floor(endOfDay.getTime() / 1000), 999000000)
+      endTimestamp: new Timestamp(
+        Math.floor(endOfDay.getTime() / 1000),
+        999000000,
+      ),
     };
-
   }
 
   private async fetchBranches(): Promise<Branch[]> {
@@ -875,7 +911,6 @@ export class DashboardComponent implements OnInit {
   }
 
   private async fetchBranchesByName(city: string): Promise<Branch[]> {
-
     // const city = this.selectedCity;
     return this.branchesReader.loadForCity(city);
     // console.log("branches:", this.preOrders);
@@ -883,14 +918,12 @@ export class DashboardComponent implements OnInit {
 
   async exportProductsToFile(): Promise<void> {
     const db = getFirestore();
-    const q = query(collection(db, "products"),
-
-    );
+    const q = query(collection(db, 'products'));
     const snapshot = await getDocs(q);
 
-    const products = snapshot.docs.map(doc => ({
+    const products = snapshot.docs.map((doc) => ({
       id: doc.id,
-      ...doc.data()
+      ...doc.data(),
     }));
 
     const jsonStr = JSON.stringify(products, null, 2);
@@ -899,7 +932,7 @@ export class DashboardComponent implements OnInit {
 
     const a = document.createElement('a');
     a.href = url;
-    a.download = "products";
+    a.download = 'products';
     a.click();
     window.URL.revokeObjectURL(url);
   }
@@ -907,18 +940,15 @@ export class DashboardComponent implements OnInit {
   async exportBranchesOrdersToFile(): Promise<void> {
     try {
       const db = getFirestore();
-      const q = query(collection(db, "branchesOrders"),
-
-      );
+      const q = query(collection(db, 'branchesOrders'));
       const snapshot = await getDocs(q);
 
-      const products = snapshot.docs.map(doc => ({
+      const products = snapshot.docs.map((doc) => ({
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
       }));
 
-      console.log("length", products.length);
-
+      console.log('length', products.length);
 
       const jsonStr = JSON.stringify(products, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -926,33 +956,40 @@ export class DashboardComponent implements OnInit {
 
       const a = document.createElement('a');
       a.href = url;
-      a.download = "branchesOrders";
+      a.download = 'branchesOrders';
       a.click();
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.log(error);
-
     }
-
   }
 
   private async fetchProducts(): Promise<Product[]> {
-    this.isLoading = true
+    this.isLoading = true;
     const city = this.selectedCity == 'all' ? 'ryad' : this.selectedCity;
     const typeId = this.selectedType.id;
 
-    return this.productsReader.loadForCityAndType(city, typeId) as Promise<Product[]>;
+    return this.productsReader.loadForCityAndType(city, typeId) as Promise<
+      Product[]
+    >;
 
     // const productsInfo = this.productService.getProductsFromLocal(city, typeId);
 
-    this.productUpdates = await this.productService.getLastupdate(city, typeId, this.apiService);
+    this.productUpdates = await this.productService.getLastupdate(
+      city,
+      typeId,
+      this.apiService,
+    );
 
-    return await this.productService.getProducts(city, typeId, this.productUpdates, this.apiService)
-
+    return await this.productService.getProducts(
+      city,
+      typeId,
+      this.productUpdates,
+      this.apiService,
+    );
 
     // console.log("productUpdates2", this.productUpdates);
     // console.log("productsInfo", productsInfo);
-
 
     // const shouldFetchFromServer = !productsInfo || this.productService.compareDate2(this.productUpdates.updatedAt, productsInfo.fetchedAt);
 
@@ -986,36 +1023,36 @@ export class DashboardComponent implements OnInit {
     // }
   }
 
-
-  private async fetchOrders(start: Timestamp, end: Timestamp): Promise<Order[]> {
+  private async fetchOrders(
+    start: Timestamp,
+    end: Timestamp,
+  ): Promise<Order[]> {
     return this.ordersReader.loadForDateRange(
       this.selectedCity,
       this.selectedType.id,
       start,
-      end
+      end,
     ) as Promise<Order[]>;
 
-    console.log("start1", start);
-    console.log("end1", end)
-    console.log("start", start.toDate());
-    console.log("end", end.toDate());
-    console.log("city", this.selectedCity);
-
-
+    console.log('start1', start);
+    console.log('end1', end);
+    console.log('start', start.toDate());
+    console.log('end', end.toDate());
+    console.log('city', this.selectedCity);
 
     const db = getFirestore();
     const q = query(
-      collection(db, "branchesOrders"),
-      where("city", '==', this.selectedCity),
-      where("typeId", "==", this.selectedType.id),
-      where("createdAt", ">=", start),
-      where("createdAt", "<=", end),
-      orderBy("createdAt")
+      collection(db, 'branchesOrders'),
+      where('city', '==', this.selectedCity),
+      where('typeId', '==', this.selectedType.id),
+      where('createdAt', '>=', start),
+      where('createdAt', '<=', end),
+      orderBy('createdAt'),
     );
     const snapshot = await getDocs(q);
     console.log('ss', snapshot);
 
-    return snapshot.docs.map(doc => ({
+    return snapshot.docs.map((doc) => ({
       id: doc.id,
       qnt: doc.data()['qnt'],
       qntF: doc.data()['qntF'],
@@ -1025,17 +1062,17 @@ export class DashboardComponent implements OnInit {
       branchId: doc.data()['branchId'],
       cashValue: doc.data()['cashValue'],
       isCashEnabled: doc.data()['isCashEnabled'],
-
     }));
   }
 
   private addMissingOrders(): void {
     const newOrders: Order[] = [];
 
-    this.data.forEach(product => {
-      this.branches.forEach(branch => {
-        const exists = this.orders.some(order =>
-          order.branchId === branch.id && order.productId === product.id
+    this.data.forEach((product) => {
+      this.branches.forEach((branch) => {
+        const exists = this.orders.some(
+          (order) =>
+            order.branchId === branch.id && order.productId === product.id,
         );
 
         if (!exists) {
@@ -1047,7 +1084,7 @@ export class DashboardComponent implements OnInit {
             productId: product.id,
             branchId: branch.id,
             cashValue: 0,
-            isCashEnabled: false
+            isCashEnabled: false,
           });
         }
       });
@@ -1056,8 +1093,8 @@ export class DashboardComponent implements OnInit {
     this.orders.push(...newOrders);
   }
 
-  orderUpdates: any
-  branchUpdates: any
+  orderUpdates: any;
+  branchUpdates: any;
 
   async getPreOrders(): Promise<void> {
     const city = this.selectedCity;
@@ -1065,8 +1102,7 @@ export class DashboardComponent implements OnInit {
     const result = await this.orderSubmissions.load(city, typeId);
     this.orderUpdates = result.updateId ? { id: result.updateId } : undefined;
     this.actualPreOrders = result.submissions as PreOrder[];
-    console.log("preOrders:", this.preOrders);
-
+    console.log('preOrders:', this.preOrders);
 
     // const db = getFirestore();
     // const q = query(collection(db, "orders"),
@@ -1084,8 +1120,9 @@ export class DashboardComponent implements OnInit {
 
     // console.log("act", this.actualPreOrders);
 
-
-    this.preOrders = this.orderSubmissions.groupByLocalDate(result.submissions) as GroupedPreOrder[];
+    this.preOrders = this.orderSubmissions.groupByLocalDate(
+      result.submissions,
+    ) as GroupedPreOrder[];
     this.selectedDatey = this.preOrders[0] ?? null;
     await this.deleteOldOrders();
   }
@@ -1101,13 +1138,14 @@ export class DashboardComponent implements OnInit {
     this.selectedType = this.types[0];
     // this.types.unshift({ id: 5, name: "الجرد اليومي", name_en: 'Daily' })
     console.log('types', this.types);
-
   }
   async getSettings(): Promise<void> {
     try {
-      this.isOn = await this.dashboardSettings.loadOrderOpenState(this.selectedType.id);
+      this.isOn = await this.dashboardSettings.loadOrderOpenState(
+        this.selectedType.id,
+      );
     } catch (error) {
-      console.error("Error fetching settings:", error);
+      console.error('Error fetching settings:', error);
       // You can handle the error here, like showing a user message
       // this.errorMessage = "Failed to load settings"; // Example error handling
     }
@@ -1116,20 +1154,21 @@ export class DashboardComponent implements OnInit {
   ////
   allowableEdits: string[] = [];
   async getAllowableEdits(): Promise<void> {
-    this.isLoading = true
+    this.isLoading = true;
     try {
-      this.allowableEdits = await this.dashboardSettings.loadAllowableEditTypeIds();
+      this.allowableEdits =
+        await this.dashboardSettings.loadAllowableEditTypeIds();
     } catch (error) {
-      console.error("Error fetching settings:", error);
+      console.error('Error fetching settings:', error);
       // You can handle the error here, like showing a user message
       // this.errorMessage = "Failed to load settings"; // Example error handling
     } finally {
-      this.isLoading = false
+      this.isLoading = false;
     }
   }
 
   isSelectedTypeAllowed(): boolean {
-    return this.allowableEdits.includes(this.selectedType.id);
+   return !!this.selectedType && this.allowableEdits.includes(this.selectedType.id);
   }
 
   datesToAdd: DashboardOpenDate[] = [];
@@ -1137,7 +1176,7 @@ export class DashboardComponent implements OnInit {
   async getDatesToAdd(): Promise<void> {
     this.datesToAdd = await this.dashboardOpenDates.loadOpenDates(
       this.selectedType.id,
-      this.selectedCity
+      this.selectedCity,
     );
     return;
 
@@ -1148,39 +1187,35 @@ export class DashboardComponent implements OnInit {
     // }
     //   where("typeId", "==", this.selectedType.id),);
     // const snapshot = await getDocs(q);
-    const conditions = [
-      where("typeId", "==", this.selectedType.id)
-    ];
+    const conditions = [where('typeId', '==', this.selectedType.id)];
 
     // أضف شرط city فقط إذا كان النوع محدد
-    if (this.selectedType.id === "6A64dQOXrkAOGIZYm2G1" || this.selectedType.id === "bt9w9ZB1H1IizPBugiUl") {
-      conditions.push(where("city", "==", this.selectedCity));
+    if (
+      this.selectedType.id === '6A64dQOXrkAOGIZYm2G1' ||
+      this.selectedType.id === 'bt9w9ZB1H1IizPBugiUl'
+    ) {
+      conditions.push(where('city', '==', this.selectedCity));
     }
 
     // أنشئ الـ query مع كل الشروط
-    const q = query(collection(db, "openDates"), ...conditions);
+    const q = query(collection(db, 'openDates'), ...conditions);
 
     // نفذ الـ query
     const snapshot = await getDocs(q);
 
-
-    this.datesToAdd = snapshot.docs.map(doc => ({
+    this.datesToAdd = snapshot.docs.map((doc) => ({
       id: doc.id,
-      createdAt: doc.data()['createdAt']
+      createdAt: doc.data()['createdAt'],
     }));
   }
 
   async addProductsToCity() {
-
-
-
     const batch = writeBatch(this.apiService.db);
 
     // // Set createdAt to fixed date: Saturday, May 3, 2025
     // const fixedCreatedAt = Timestamp.fromDate(new Date('2025-05-03T00:00:00'));
 
     try {
-
       this.data.forEach((item: any) => {
         // const item: Item = { id: 1, name: 'Alice' };
 
@@ -1191,7 +1226,9 @@ export class DashboardComponent implements OnInit {
 
         console.log(dataWithoutId);
 
-        const summaryRef = doc(collection(this.apiService.db, collectionNames.products)); // Auto-generated ID
+        const summaryRef = doc(
+          collection(this.apiService.db, collectionNames.products),
+        ); // Auto-generated ID
         batch.set(summaryRef, withActivityId(dataWithoutId));
       });
 
@@ -1203,15 +1240,15 @@ export class DashboardComponent implements OnInit {
     }
   }
 
-
   async deleteOldOrders(): Promise<void> {
-    if (!this.preOrders || this.preOrders.length <= 4 || !this.orderUpdates?.id) return;
+    if (!this.preOrders || this.preOrders.length <= 4 || !this.orderUpdates?.id)
+      return;
 
     this.preOrders = await this.orderRetention.retainLatestFour(
       this.preOrders,
       this.selectedCity,
       this.selectedType.id,
-      this.orderUpdates.id
+      this.orderUpdates.id,
     );
     return;
 
@@ -1221,17 +1258,24 @@ export class DashboardComponent implements OnInit {
     const ordersGroupedToDelete = this.preOrders.slice(4);
 
     try {
-      // ✅ Corrected document path for updating 
-      const docRef2 = doc(this.apiService.db, 'orderUpdates', this.orderUpdates.id);
+      // ✅ Corrected document path for updating
+      const docRef2 = doc(
+        this.apiService.db,
+        'orderUpdates',
+        this.orderUpdates.id,
+      );
 
-      batch.update(docRef2, withActivityId({
-        updatedAt: Timestamp.now(),
-      }));
+      batch.update(
+        docRef2,
+        withActivityId({
+          updatedAt: Timestamp.now(),
+        }),
+      );
       // First process all orders deletions
       for (const element of ordersGroupedToDelete) {
         for (const order of element.orders) {
           batch.delete(doc(db, 'orders', order.id));
-          console.log("deleteOrderId", order.id);
+          console.log('deleteOrderId', order.id);
         }
       }
 
@@ -1245,16 +1289,16 @@ export class DashboardComponent implements OnInit {
 
         const ordersQuery = query(
           collection(db, 'branchesOrders'),
-          where("typeId", "==", this.selectedType.id),
-          where("city", "==", this.selectedCity),
-          where("createdAt", ">=", startOfDay),
-          where("createdAt", "<=", endOfDay)
+          where('typeId', '==', this.selectedType.id),
+          where('city', '==', this.selectedCity),
+          where('createdAt', '>=', startOfDay),
+          where('createdAt', '<=', endOfDay),
         );
 
         const snapshot = await getDocs(ordersQuery);
-        snapshot.forEach(doc => {
+        snapshot.forEach((doc) => {
           batch.delete(doc.ref);
-          console.log("docDeleBranchOrder", doc.id);
+          console.log('docDeleBranchOrder', doc.id);
         });
       }
 
@@ -1262,7 +1306,6 @@ export class DashboardComponent implements OnInit {
       await batch.commit();
       this.preOrders = ordersToRemain;
       console.log(`Deleted ${ordersGroupedToDelete.length} date groups`);
-
     } catch (error) {
       console.error('Error deleting orders:', error);
       throw error;
@@ -1274,24 +1317,23 @@ export class DashboardComponent implements OnInit {
   private groupPreOrdersByDate(): void {
     const grouped = new Map<string, GroupedPreOrder>();
 
-    this.actualPreOrders.forEach(order => {
+    this.actualPreOrders.forEach((order) => {
       // const dateKey = order.createdAt.toDate().toISOString().split('T')[0];
       const date = order.createdAt.toDate();
       const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-      console.log("d1d", order);
+      console.log('d1d', order);
 
-      console.log("dd", dateKey);
-      console.log("dd2", order.createdAt.toDate());
+      console.log('dd', dateKey);
+      console.log('dd2', order.createdAt.toDate());
 
-      console.log("dd3", order.createdAt.toDate().toISOString());
-
+      console.log('dd3', order.createdAt.toDate().toISOString());
 
       if (!grouped.has(dateKey)) {
         grouped.set(dateKey, {
           createdAt: Timestamp.fromDate(new Date(dateKey)),
           count: 0,
-          orders: []
+          orders: [],
         });
       }
 
@@ -1302,20 +1344,15 @@ export class DashboardComponent implements OnInit {
 
     this.preOrders = Array.from(grouped.values());
     if (this.preOrders.length > 0) {
-      this.selectedDatey = this.preOrders[0]
+      this.selectedDatey = this.preOrders[0];
     }
 
-    console.log("preee", this.preOrders);
-
-
+    console.log('preee', this.preOrders);
   }
-
-
 
   async logout(): Promise<void> {
     try {
       await this.authService.logout();
-
     } catch {
       alert('تعذر تسجيل الخروج. حاول مرة أخرى.');
     }
@@ -1381,7 +1418,6 @@ export class DashboardComponent implements OnInit {
   //   // Export to Excel
   //   XLSX.writeFile(wb, fileName);
   // }
-
 
   // exportToExcel() {
   //   // Prepare the worksheet data
@@ -1480,9 +1516,6 @@ export class DashboardComponent implements OnInit {
   //   return wsData;
   // }
 
-
-
-
   private formatDate(date: Date): string {
     return date.toISOString().slice(0, 10).replace(/-/g, '');
   }
@@ -1493,9 +1526,10 @@ export class DashboardComponent implements OnInit {
       products: this.data,
       startDate: this.startDate,
       endDate: this.endDate,
-      getLastEntryDate: branchId => this.getLastEntryDate(branchId),
-      formatDate: date => this.formatDateForExcel(date),
-      getValue: (branchId, productId) => this.getColumnReport(branchId, productId)
+      getLastEntryDate: (branchId) => this.getLastEntryDate(branchId),
+      formatDate: (date) => this.formatDateForExcel(date),
+      getValue: (branchId, productId) =>
+        this.getColumnReport(branchId, productId),
     });
     return;
 
@@ -1503,13 +1537,15 @@ export class DashboardComponent implements OnInit {
 
     // Header
     const header1 = [this.selectedColumn];
-    const header2 = ['#', "المنتج"];
+    const header2 = ['#', 'المنتج'];
     const headerEntryDates = ['', 'تاريخ آخر إدخال']; // صف جديد للتواريخ
 
-    this.branches.forEach(branch => {
+    this.branches.forEach((branch) => {
       header2.push(branch.name);
       const lastDate = this.getLastEntryDate(branch.id);
-      headerEntryDates.push(lastDate ? this.formatDateForExcel(lastDate) : 'لا يوجد');
+      headerEntryDates.push(
+        lastDate ? this.formatDateForExcel(lastDate) : 'لا يوجد',
+      );
     });
 
     wsData.push(header1);
@@ -1525,7 +1561,7 @@ export class DashboardComponent implements OnInit {
       if (skipSubFields.includes(this.selectedColumn)) {
         // فقط المنتجات الرئيسية
         const mainRow = [rowIndex + 1, product.name];
-        this.branches.forEach(branch => {
+        this.branches.forEach((branch) => {
           mainRow.push(this.getColumnReport(branch.id, product.id));
         });
         wsData.push(mainRow);
@@ -1534,7 +1570,7 @@ export class DashboardComponent implements OnInit {
           // أضف فقط المنتجات الفرعية (بدون الرئيسيي)
           product.subProducts.forEach((sub: any) => {
             const subRow = ['', sub.name];
-            this.branches.forEach(branch => {
+            this.branches.forEach((branch) => {
               subRow.push(this.getColumnReport(branch.id, sub.id));
             });
             wsData.push(subRow);
@@ -1542,7 +1578,7 @@ export class DashboardComponent implements OnInit {
         } else {
           // لا يوجد subProducts → أضف المنتج الرئيسي
           const mainRow = [rowIndex + 1, product.name];
-          this.branches.forEach(branch => {
+          this.branches.forEach((branch) => {
             mainRow.push(this.getColumnReport(branch.id, product.id));
           });
           wsData.push(mainRow);
@@ -1557,14 +1593,11 @@ export class DashboardComponent implements OnInit {
     ws['!cols'] = [
       { wch: 5 },
       { wch: 30 },
-      ...Array(this.branches.length).fill({ wch: 15 })
+      ...Array(this.branches.length).fill({ wch: 15 }),
     ];
 
     // Row heights
-    ws['!rows'] = [
-      { hpx: 30 },
-      { hpx: 25 }
-    ];
+    ws['!rows'] = [{ hpx: 30 }, { hpx: 25 }];
 
     // Create and save workbook
     const wb: XLSX.WorkBook = XLSX.utils.book_new();
@@ -1578,7 +1611,7 @@ export class DashboardComponent implements OnInit {
     requested: true,
     remain: false,
     status: false,
-    cash: false
+    cash: false,
   };
 
   exportDynamicExcel() {
@@ -1595,7 +1628,7 @@ export class DashboardComponent implements OnInit {
     if (this.exportOptions.cash) colsPerBranch++;
 
     if (colsPerBranch === 0) {
-      alert("Please select at least one column to export.");
+      alert('Please select at least one column to export.');
       return;
     }
 
@@ -1604,7 +1637,7 @@ export class DashboardComponent implements OnInit {
     if (this.exportOptions.remain) header1.push('Remain Unit');
 
     this.branches.forEach((branch, index) => {
-      const startCol = header1.length + (index * colsPerBranch);
+      const startCol = header1.length + index * colsPerBranch;
       header1.push(branch.name);
       // Add empty cells for merges
       for (let i = 1; i < colsPerBranch; i++) {
@@ -1613,7 +1646,7 @@ export class DashboardComponent implements OnInit {
       if (colsPerBranch > 1) {
         merges.push({
           s: { r: 0, c: startCol },
-          e: { r: 0, c: startCol + colsPerBranch - 1 }
+          e: { r: 0, c: startCol + colsPerBranch - 1 },
         });
       }
     });
@@ -1637,19 +1670,31 @@ export class DashboardComponent implements OnInit {
       if (this.exportOptions.remain) row.push(product.unitF);
 
       this.branches.forEach((branch, branchIndex) => {
-        const order = this.orders.find(o => o.branchId === branch.id && o.productId === product.id);
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
+        );
         const status = this.getStatusDisplay(order);
 
         if (this.exportOptions.requested) row.push(order?.qnt);
         if (this.exportOptions.remain) row.push(order?.qntF);
         if (this.exportOptions.status) row.push(status);
-        if (this.exportOptions.cash) row.push(order?.isCashEnabled === true ? order?.cashValue : "");
+        if (this.exportOptions.cash)
+          row.push(order?.isCashEnabled === true ? order?.cashValue : '');
 
         // Styling for status cell if included
         if (this.exportOptions.status) {
-          const statusRelIdx = (this.exportOptions.requested ? 1 : 0) + (this.exportOptions.remain ? 1 : 0);
-          const statusCol = (header1.length - (this.branches.length * colsPerBranch)) + (branchIndex * colsPerBranch) + statusRelIdx;
-          const cellAddress = XLSX.utils.encode_cell({ r: rowIndex + 2, c: statusCol });
+          const statusRelIdx =
+            (this.exportOptions.requested ? 1 : 0) +
+            (this.exportOptions.remain ? 1 : 0);
+          const statusCol =
+            header1.length -
+            this.branches.length * colsPerBranch +
+            branchIndex * colsPerBranch +
+            statusRelIdx;
+          const cellAddress = XLSX.utils.encode_cell({
+            r: rowIndex + 2,
+            c: statusCol,
+          });
           const d = this.statusStyles(status);
 
           if (status && d) {
@@ -1673,16 +1718,16 @@ export class DashboardComponent implements OnInit {
       { wch: 30 },
       { wch: 15 },
       ...(this.exportOptions.remain ? [{ wch: 15 }] : []),
-      ...Array(this.branches.length * colsPerBranch).fill({ wch: 15 })
+      ...Array(this.branches.length * colsPerBranch).fill({ wch: 15 }),
     ];
 
     // Apply styles to status cells
-    Object.keys(cellStyles).forEach(cellAddress => {
+    Object.keys(cellStyles).forEach((cellAddress) => {
       if (ws[cellAddress]) {
         ws[cellAddress].s = {
           fill: cellStyles[cellAddress].fill,
           alignment: { horizontal: 'center', vertical: 'center' },
-          font: { color: { rgb: "000000" } }
+          font: { color: { rgb: '000000' } },
         };
       }
     });
@@ -1697,19 +1742,16 @@ export class DashboardComponent implements OnInit {
     XLSX.writeFile(wb, `Custom_Export_${city}_${dateStr}.xlsx`);
   }
 
-
   exportToExcel() {
     // Prepare data and styling
     const wsData = [];
     const merges: any[] = [];
     const cellStyles: { [key: string]: any } = {};
 
-
-
     // First header row (branch names)
     const header1 = ['#', 'Product Name', 'Requested Unit', 'Remain Unit'];
     this.branches.forEach((branch, index) => {
-      const startCol = 4 + (index * 3);
+      const startCol = 4 + index * 3;
       header1.push(branch.name, '', '');
       merges.push({ s: { r: 0, c: startCol }, e: { r: 0, c: startCol + 2 } });
     });
@@ -1717,7 +1759,9 @@ export class DashboardComponent implements OnInit {
 
     // Second header row (column titles)
     const header2 = ['', '', '', ''];
-    this.branches.forEach(() => header2.push('Requested Qnt', 'Remain Qnt', 'Status', 'Cash'));
+    this.branches.forEach(() =>
+      header2.push('Requested Qnt', 'Remain Qnt', 'Status', 'Cash'),
+    );
     wsData.push(header2);
 
     // Existing products
@@ -1725,19 +1769,24 @@ export class DashboardComponent implements OnInit {
       const row = [rowIndex + 1, product.name, product.unit, product.unitF];
 
       this.branches.forEach((branch, branchIndex) => {
-        const order = this.orders.find(o => o.branchId === branch.id && o.productId === product.id);
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
+        );
         const status = this.getStatusDisplay(order);
 
         row.push(
           order?.qnt,
           order?.qntF,
           status,
-          order?.isCashEnabled === true ? order?.cashValue : ""
+          order?.isCashEnabled === true ? order?.cashValue : '',
         );
 
         // Style for status cell
-        const statusCol = 4 + (branchIndex * 4) + 2;
-        const cellAddress = XLSX.utils.encode_cell({ r: rowIndex + 2, c: statusCol });
+        const statusCol = 4 + branchIndex * 4 + 2;
+        const cellAddress = XLSX.utils.encode_cell({
+          r: rowIndex + 2,
+          c: statusCol,
+        });
         const d = this.statusStyles(status);
 
         if (status && d) {
@@ -1747,8 +1796,6 @@ export class DashboardComponent implements OnInit {
 
       wsData.push(row);
     });
-
-
 
     // Create worksheet
     const ws: XLSX.WorkSheet = XLSX.utils.aoa_to_sheet(wsData);
@@ -1762,22 +1809,19 @@ export class DashboardComponent implements OnInit {
       { wch: 30 },
       { wch: 15 },
       { wch: 15 },
-      ...Array(this.branches.length * 3).fill({ wch: 15 })
+      ...Array(this.branches.length * 3).fill({ wch: 15 }),
     ];
 
     // Row heights
-    ws['!rows'] = [
-      { hpx: 30 },
-      { hpx: 25 }
-    ];
+    ws['!rows'] = [{ hpx: 30 }, { hpx: 25 }];
 
     // Apply styles to status cells
-    Object.keys(cellStyles).forEach(cellAddress => {
+    Object.keys(cellStyles).forEach((cellAddress) => {
       if (ws[cellAddress]) {
         ws[cellAddress].s = {
           fill: cellStyles[cellAddress].fill,
           alignment: { horizontal: 'center', vertical: 'center' },
-          font: { color: { rgb: "000000" } }
+          font: { color: { rgb: '000000' } },
         };
       }
     });
@@ -1797,12 +1841,10 @@ export class DashboardComponent implements OnInit {
     const merges: any[] = [];
     const cellStyles: { [key: string]: any } = {};
 
-
-
     // First header row (branch names)
     const header1 = ['#', 'Product Name', 'Requested Unit'];
     this.branches.forEach((branch, index) => {
-      const startCol = 3 + (index * 2);
+      const startCol = 3 + index * 2;
       header1.push(branch.name, '');
       merges.push({ s: { r: 0, c: startCol }, e: { r: 0, c: startCol + 1 } });
     });
@@ -1818,17 +1860,19 @@ export class DashboardComponent implements OnInit {
       const row = [rowIndex + 1, product.name, product.unit];
 
       this.branches.forEach((branch, branchIndex) => {
-        const order = this.orders.find(o => o.branchId === branch.id && o.productId === product.id);
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
+        );
         const status = this.getStatusDisplay(order);
 
-        row.push(
-          order?.qnt,
-          status
-        );
+        row.push(order?.qnt, status);
 
         // Style for status cell
-        const statusCol = 2 + (branchIndex * 2) + 2;
-        const cellAddress = XLSX.utils.encode_cell({ r: rowIndex + 2, c: statusCol });
+        const statusCol = 2 + branchIndex * 2 + 2;
+        const cellAddress = XLSX.utils.encode_cell({
+          r: rowIndex + 2,
+          c: statusCol,
+        });
         const d = this.statusStyles(status);
 
         if (status && d) {
@@ -1850,22 +1894,19 @@ export class DashboardComponent implements OnInit {
       { wch: 30 },
       { wch: 15 },
       { wch: 15 },
-      ...Array(this.branches.length * 3).fill({ wch: 15 })
+      ...Array(this.branches.length * 3).fill({ wch: 15 }),
     ];
 
     // Row heights
-    ws['!rows'] = [
-      { hpx: 30 },
-      { hpx: 25 }
-    ];
+    ws['!rows'] = [{ hpx: 30 }, { hpx: 25 }];
 
     // Apply styles to status cells
-    Object.keys(cellStyles).forEach(cellAddress => {
+    Object.keys(cellStyles).forEach((cellAddress) => {
       if (ws[cellAddress]) {
         ws[cellAddress].s = {
           fill: cellStyles[cellAddress].fill,
           alignment: { horizontal: 'center', vertical: 'center' },
-          font: { color: { rgb: "000000" } }
+          font: { color: { rgb: '000000' } },
         };
       }
     });
@@ -1885,8 +1926,6 @@ export class DashboardComponent implements OnInit {
     const merges: any[] = [];
     const cellStyles: { [key: string]: any } = {};
 
-
-
     // First header row (branch names)
     var header1 = ['#', 'Product Name', 'Requested Unit'];
     if (this.selectedType.id == 'Ikt6pyFoTwvwn7GBIPvv') {
@@ -1903,8 +1942,7 @@ export class DashboardComponent implements OnInit {
     const header2 = ['', '', ''];
     if (this.selectedType.id == 'Ikt6pyFoTwvwn7GBIPvv') {
       this.branches.forEach(() => header2.push('الكمية الطلوبة'));
-    } else
-      this.branches.forEach(() => header2.push('Requested Qnt'));
+    } else this.branches.forEach(() => header2.push('Requested Qnt'));
     wsData.push(header2);
 
     // Existing products
@@ -1912,12 +1950,12 @@ export class DashboardComponent implements OnInit {
       const row = [rowIndex + 1, product.name, product.unit];
 
       this.branches.forEach((branch, branchIndex) => {
-        const order = this.orders.find(o => o.branchId === branch.id && o.productId === product.id);
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
+        );
         const status = this.getStatusDisplay(order);
 
-        row.push(
-          order?.qnt,
-        );
+        row.push(order?.qnt);
       });
 
       wsData.push(row);
@@ -1934,22 +1972,19 @@ export class DashboardComponent implements OnInit {
       { wch: 30 },
       { wch: 15 },
       { wch: 15 },
-      ...Array(this.branches.length * 3).fill({ wch: 15 })
+      ...Array(this.branches.length * 3).fill({ wch: 15 }),
     ];
 
     // Row heights
-    ws['!rows'] = [
-      { hpx: 30 },
-      { hpx: 25 }
-    ];
+    ws['!rows'] = [{ hpx: 30 }, { hpx: 25 }];
 
     // Apply styles to status cells
-    Object.keys(cellStyles).forEach(cellAddress => {
+    Object.keys(cellStyles).forEach((cellAddress) => {
       if (ws[cellAddress]) {
         ws[cellAddress].s = {
           fill: cellStyles[cellAddress].fill,
           alignment: { horizontal: 'center', vertical: 'center' },
-          font: { color: { rgb: "000000" } }
+          font: { color: { rgb: '000000' } },
         };
       }
     });
@@ -1993,7 +2028,9 @@ export class DashboardComponent implements OnInit {
       const row = [rowIndex + 1, product.name, product.unitF];
 
       this.branches.forEach((branch) => {
-        const order = this.orders.find(o => o.branchId === branch.id && o.productId === product.id);
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
+        );
         row.push(order?.qntF);
       });
 
@@ -2009,14 +2046,11 @@ export class DashboardComponent implements OnInit {
       { wch: 30 },
       { wch: 15 },
       { wch: 15 },
-      ...Array(this.branches.length).fill({ wch: 15 })
+      ...Array(this.branches.length).fill({ wch: 15 }),
     ];
 
     // Row heights
-    ws['!rows'] = [
-      { hpx: 30 },
-      { hpx: 25 }
-    ];
+    ws['!rows'] = [{ hpx: 30 }, { hpx: 25 }];
 
     // Create workbook
     const wb: XLSX.WorkBook = XLSX.utils.book_new();
@@ -2027,8 +2061,6 @@ export class DashboardComponent implements OnInit {
     const city = this.selectedCity == 'ryad' ? 'Riyadh' : 'out_Riyadh';
     XLSX.writeFile(wb, `Remain_${city}_${dateStr}.xlsx`);
   }
-
-
 
   // exportToExcel() {
   //   // Prepare the worksheet data and merge ranges
@@ -2134,31 +2166,31 @@ export class DashboardComponent implements OnInit {
 
   statusStyles(value: any) {
     const styles: { [key: string]: any } = {
-      'No Action': { fill: { fgColor: { rgb: "CCCCCC" } } },     // Gray
-      'Received': { fill: { fgColor: { rgb: "00FF00" } } },      // Green
-      'Not Received': { fill: { fgColor: { rgb: "FF0000" } } },  // Red
-      'Cash': { fill: { fgColor: { rgb: "FFC000" } } },
-      'Not Requested': { fill: { fgColor: { rgb: "FFFFFF" } } }, // White
+      'No Action': { fill: { fgColor: { rgb: 'CCCCCC' } } }, // Gray
+      Received: { fill: { fgColor: { rgb: '00FF00' } } }, // Green
+      'Not Received': { fill: { fgColor: { rgb: 'FF0000' } } }, // Red
+      Cash: { fill: { fgColor: { rgb: 'FFC000' } } },
+      'Not Requested': { fill: { fgColor: { rgb: 'FFFFFF' } } }, // White
     };
 
     // Return the matched style or fallback (yellow)
-    return styles[value] || { fill: { fgColor: { rgb: "FFFF00" } } };
+    return styles[value] || { fill: { fgColor: { rgb: 'FFFF00' } } };
   }
 
-  prepareWorksheetData2(): { data: any[][], merges: any[] } {
+  prepareWorksheetData2(): { data: any[][]; merges: any[] } {
     const wsData = [];
     const merges: any = [];
 
     // First header row (branch names)
     const header1 = ['#', 'Product Name', 'Requested Unit', 'Remain Unit'];
     this.branches.forEach((branch, index) => {
-      const startCol = 4 + (index * 3); // Starting column index (0-based)
+      const startCol = 4 + index * 3; // Starting column index (0-based)
       header1.push(branch.name, ''); // Branch name spans 3 columns
 
       // Add merge range for this branch header
       merges.push({
-        s: { r: 0, c: startCol },    // Start row (0), start column
-        e: { r: 0, c: startCol + 1 } // End row (0), end column
+        s: { r: 0, c: startCol }, // Start row (0), start column
+        e: { r: 0, c: startCol + 1 }, // End row (0), end column
       });
     });
     wsData.push(header1);
@@ -2172,22 +2204,17 @@ export class DashboardComponent implements OnInit {
 
     // Add existing products
     this.data.forEach((product, index) => {
-      const row = [
-        index + 1,
-        product.name,
-        product.unit,
-        product.unitF
-      ];
+      const row = [index + 1, product.name, product.unit, product.unitF];
 
-      this.branches.forEach(branch => {
-        const order = this.orders.find(o =>
-          o.branchId === branch.id && o.productId === product.id
+      this.branches.forEach((branch) => {
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
         );
 
         row.push(
           order?.qnt || '-0',
           // order?.qntF || '0',
-          this.getStatusDisplay(order)
+          this.getStatusDisplay(order),
         );
       });
 
@@ -2200,7 +2227,7 @@ export class DashboardComponent implements OnInit {
         'New',
         newProduct.name || '',
         newProduct.unit || '',
-        newProduct.unitF || ''
+        newProduct.unitF || '',
       ];
 
       this.branches.forEach(() => {
@@ -2213,21 +2240,20 @@ export class DashboardComponent implements OnInit {
     return { data: wsData, merges: merges };
   }
 
-
-  prepareWorksheetData3(): { data: any[][], merges: any[] } {
+  prepareWorksheetData3(): { data: any[][]; merges: any[] } {
     const wsData = [];
     const merges: any = [];
 
     // First header row (branch names)
     const header1 = ['#', 'Product Name', 'Requested Unit', 'Remain Unit'];
     this.branches.forEach((branch, index) => {
-      const startCol = 4 + (index * 3); // Starting column index (0-based)
+      const startCol = 4 + index * 3; // Starting column index (0-based)
       header1.push(branch.name); // Branch name spans 3 columns
 
       // Add merge range for this branch header
       merges.push({
-        s: { r: 0, c: startCol },    // Start row (0), start column
-        e: { r: 0, c: startCol } // End row (0), end column
+        s: { r: 0, c: startCol }, // Start row (0), start column
+        e: { r: 0, c: startCol }, // End row (0), end column
       });
     });
     wsData.push(header1);
@@ -2241,16 +2267,11 @@ export class DashboardComponent implements OnInit {
 
     // Add existing products
     this.data.forEach((product, index) => {
-      const row = [
-        index + 1,
-        product.name,
-        product.unit,
-        product.unitF
-      ];
+      const row = [index + 1, product.name, product.unit, product.unitF];
 
-      this.branches.forEach(branch => {
-        const order = this.orders.find(o =>
-          o.branchId === branch.id && o.productId === product.id
+      this.branches.forEach((branch) => {
+        const order = this.orders.find(
+          (o) => o.branchId === branch.id && o.productId === product.id,
         );
 
         row.push(
@@ -2269,7 +2290,7 @@ export class DashboardComponent implements OnInit {
         'New',
         newProduct.name || '',
         newProduct.unit || '',
-        newProduct.unitF || ''
+        newProduct.unitF || '',
       ];
 
       this.branches.forEach(() => {
@@ -2282,16 +2303,19 @@ export class DashboardComponent implements OnInit {
     return { data: wsData, merges: merges };
   }
 
-
   private getStatusDisplay(order?: any): string {
     if (!order) return 'Pending';
 
     if (this.selectedType.id == 'Ikt6pyFoTwvwn7GBIPvv') {
       switch (order.status) {
-        case '0': return "No Action";
-        case '1': return order.qntNotRequirement;
-        case '2': return 'Not Received';
-        default: return 'EEEE';
+        case '0':
+          return 'No Action';
+        case '1':
+          return order.qntNotRequirement;
+        case '2':
+          return 'Not Received';
+        default:
+          return 'EEEE';
         // default: return 'Pending';
       }
 
@@ -2303,25 +2327,30 @@ export class DashboardComponent implements OnInit {
     }
     switch (order.status) {
       // case '0': return 'No Action';
-      case '0': return 'Not Requested';
-      case '1': return 'Received';
-      case '2': return 'Not Received';
-      case '4': return 'Not Requested';
-      case '5': return 'Cash';
-      default: return order.qntNotRequirement;
+      case '0':
+        return 'Not Requested';
+      case '1':
+        return 'Received';
+      case '2':
+        return 'Not Received';
+      case '4':
+        return 'Not Requested';
+      case '5':
+        return 'Cash';
+      default:
+        return order.qntNotRequirement;
       // default: return 'Pending';
     }
   }
-
 
   // Faster order lookup
   // getOrder(branchId: string, productId: string) {
   //   return this.orderMap.get(`${branchId}_${productId}`);
   // }
   getOrder(branchId: any, productId: any): any {
-    return this.orders.find((order: any) =>
-      order.branchId === branchId &&
-      order.productId === productId
+    return this.orders.find(
+      (order: any) =>
+        order.branchId === branchId && order.productId === productId,
     );
   }
   // getOrders(branchId: any): any {
@@ -2358,7 +2387,7 @@ export class DashboardComponent implements OnInit {
           product.name,
           order.qntF,
           product.unitF,
-          ...(!isMonthly ? [order.qnt, product.unit] : [])
+          ...(!isMonthly ? [order.qnt, product.unit] : []),
         ]);
       }
     }
@@ -2384,47 +2413,44 @@ export class DashboardComponent implements OnInit {
     // this.saveProduct(product);
   }
 
-
   isOn: any;
 
   async toggle() {
-    this.isLoading = true
+    this.isLoading = true;
     try {
-      this.isOn = await this.dashboardSettings.toggleOrderOpenState(this.selectedType.id);
+      this.isOn = await this.dashboardSettings.toggleOrderOpenState(
+        this.selectedType.id,
+      );
     } catch (error) {
-      console.error("Error toggling status:", error);
+      console.error('Error toggling status:', error);
       this.isOn = !this.isOn;
     } finally {
-
-      this.isLoading = false
+      this.isLoading = false;
     }
     // this.isOn = !this.isOn;
     // this.toggleChange.emit(this.isOn);
     // console.log('any', $event);
-
   }
 
   async toggleAlowEdit() {
     this.isLoading = true;
     try {
-      this.allowableEdits = await this.dashboardSettings.toggleAllowableEditTypeId(this.selectedType.id);
-
+      this.allowableEdits =
+        await this.dashboardSettings.toggleAllowableEditTypeId(
+          this.selectedType.id,
+        );
     } catch (error) {
-      console.error("Error toggling edit permission:", error);
+      console.error('Error toggling edit permission:', error);
     } finally {
       this.isLoading = false;
     }
   }
 
-
-
-
-
   ///// Daily
-  selectedBranch: any
+  selectedBranch: any;
   onSelectBranch(branch: Branch) {
     if (this.selectedType.id == '5') {
-      this.selectedBranch = branch
+      this.selectedBranch = branch;
     }
   }
 
@@ -2434,21 +2460,24 @@ export class DashboardComponent implements OnInit {
       // استخدام المجموعة الجديدة "latestReportUpdate" للاقتصاد في جلب البيانات
       const q = query(
         collection(this.apiService.db, collectionNames.latestReportUpdate),
-        where("typeId", "==", this.selectedType.id)
+        where('typeId', '==', this.selectedType.id),
       );
       const snapshot = await getDocs(q);
 
-      snapshot.docs.forEach(doc => {
+      snapshot.docs.forEach((doc) => {
         const data = doc.data();
         const branchId = data['branchId'];
         const updatedAt = data['updatedAt'];
-        
+
         if (branchId && updatedAt) {
           this.branchLastEntryDates.set(branchId, updatedAt.toDate());
         }
       });
 
-      console.log('branchLastEntryDates updated from latestReportUpdate', this.branchLastEntryDates);
+      console.log(
+        'branchLastEntryDates updated from latestReportUpdate',
+        this.branchLastEntryDates,
+      );
     } catch (error) {
       console.error('Error fetching last entry dates:', error);
     }
@@ -2467,45 +2496,57 @@ export class DashboardComponent implements OnInit {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
   }
 
-  dailyReportsDates: any = []
+  dailyReportsDates: any = [];
   async getDailyReportsDates(): Promise<void> {
     // console.log(serverTimestamp());
 
     // Get the first and last day of the current month
     const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59); // last day of month
+    const startOfMonth = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      1,
+      0,
+      0,
+      0,
+    );
+    const endOfMonth = new Date(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      0,
+      23,
+      59,
+      59,
+    ); // last day of month
 
     const q = query(
       collection(this.apiService.db, collectionNames.dailyReportsDates),
-      where("branchId", "==", this.selectedBranch.id),
-      where("typeId", "==", this.selectedType.id),
-      where("date", ">=", Timestamp.fromDate(startOfMonth)),
-      where("date", "<=", Timestamp.fromDate(endOfMonth)),
+      where('branchId', '==', this.selectedBranch.id),
+      where('typeId', '==', this.selectedType.id),
+      where('date', '>=', Timestamp.fromDate(startOfMonth)),
+      where('date', '<=', Timestamp.fromDate(endOfMonth)),
       // orderBy("date", "desc")
     );
 
     const snapshot = await getDocs(q);
-    this.dailyReportsDates = snapshot.docs.map(doc => ({
+    this.dailyReportsDates = snapshot.docs.map((doc) => ({
       id: doc.id,
       typeId: doc.data()['typeId'],
       branchId: doc.data()['branchId'],
       date: doc.data()['date'],
     }));
 
-    this.dailyReportsDates = this.dailyReportsDates.sort((a: any, b: any) =>
-      b.date.toDate().getTime() - a.date.toDate().getTime()
+    this.dailyReportsDates = this.dailyReportsDates.sort(
+      (a: any, b: any) => b.date.toDate().getTime() - a.date.toDate().getTime(),
     );
 
     console.log(this.dailyReportsDates);
 
-    this.selectedDailyDate = null
+    this.selectedDailyDate = null;
 
     if (this.dailyReportsDates.length > 0) {
       this.selectedDailyDate = this.dailyReportsDates[0];
     }
-
-
 
     // // Set the start and end of today (midnight to 23:59:59)
     // const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
@@ -2563,18 +2604,16 @@ export class DashboardComponent implements OnInit {
     //   }
     // }
 
-
     // await this.getDailyReports();
     // await this.getOpeningStock();
     // this.combineDataWithReports()
   }
 
-  selectedDailyDate: any
+  selectedDailyDate: any;
   onDateDailyChange($event: any) {
     // throw new Error('Method not implemented.');
     console.log($event);
-    this.selectedDailyDate = $event
-
+    this.selectedDailyDate = $event;
   }
 
   startDate: string = '';
@@ -2614,10 +2653,8 @@ export class DashboardComponent implements OnInit {
     }
   }
 
-
-
   async showDailyReport() {
-    this.isLoading = true
+    this.isLoading = true;
     try {
       // const from = new Date(this.startDate);
       // const to = new Date(this.endDate);
@@ -2634,14 +2671,14 @@ export class DashboardComponent implements OnInit {
 
       const q = query(
         collection(this.apiService.db, collectionNames.dailyReports),
-        where("typeId", "==", this.selectedType.id),
-        where("date", ">=", from),
-        where("date", "<=", to),
+        where('typeId', '==', this.selectedType.id),
+        where('date', '>=', from),
+        where('date', '<=', to),
       );
 
       const snapshot = await getDocs(q);
 
-      const dataFromServer = snapshot.docs.map(doc => ({
+      const dataFromServer = snapshot.docs.map((doc) => ({
         id: doc.id,
         productId: doc.data()['productId'],
         branchId: doc.data()['branchId'],
@@ -2661,18 +2698,18 @@ export class DashboardComponent implements OnInit {
 
       console.log('dataFromServer', dataFromServer);
 
-      activityStorage.setItem('dailyReportDashboard', JSON.stringify(dataFromServer))
+      activityStorage.setItem(
+        'dailyReportDashboard',
+        JSON.stringify(dataFromServer),
+      );
     } catch (error) {
       console.log('dataFromServer error', error);
+    } finally {
+      this.isLoading = false;
     }
-    finally {
-      this.isLoading = false
-    }
-
-
   }
 
-  dailyReports: any = []
+  dailyReports: any = [];
 
   async showDailyReportFromLocal() {
     const dataFromLocal = activityStorage.getItem('dailyReportDashboard');
@@ -2692,11 +2729,10 @@ export class DashboardComponent implements OnInit {
           const reportCreatedAt = new Date(report.createdAt.seconds * 1000);
           const reportCreatedAtStr = this.formatDateTime(reportCreatedAt);
 
-
           return {
             ...report,
             formattedDate: reportDateStr, // نضيف التاريخ بشكل نصي
-            formattedCreatedAt: reportCreatedAtStr // نضيف التاريخ بشكل نصي
+            formattedCreatedAt: reportCreatedAtStr, // نضيف التاريخ بشكل نصي
           };
         })
         .filter((report: any) => {
@@ -2719,7 +2755,6 @@ export class DashboardComponent implements OnInit {
     }
   }
 
-
   // async showDailyReportFromLocal() {
   //   const dataFromLocal = activityStorage.getItem('dailyReportDashboard');
   //   if (dataFromLocal) {
@@ -2734,8 +2769,6 @@ export class DashboardComponent implements OnInit {
   //       return reportDateStr >= from && reportDateStr <= to;
   //     });
   //   }
-
-
 
   //   console.log('dailyReports', this.dailyReports);
   // }
@@ -2758,45 +2791,45 @@ export class DashboardComponent implements OnInit {
     return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
   }
 
-  selectedColumn: any
+  selectedColumn: any;
   getColumnReport(branchId: any, productId: any): any {
     // console.log("branchIdbranchId",branchId);
 
-    const result = this.dailyReports.filter((order: any) =>
-      order.branchId === branchId &&
-      order.productId === productId
+    const result = this.dailyReports.filter(
+      (order: any) =>
+        order.branchId === branchId && order.productId === productId,
     );
-
-
 
     if (this.selectedColumn == 'closeStock') {
       return result.length > 0 ? result[result.length - 1].closeStock : 0;
     } else {
-      return result.reduce((total: number, p: any) => total + Number(p[this.selectedColumn] || 0), 0)
+      return result.reduce(
+        (total: number, p: any) => total + Number(p[this.selectedColumn] || 0),
+        0,
+      );
     }
 
     // console.log(result);
-
   }
 
   getColumnReport2(branchId: any, productId: any): any {
-
-    const result = this.dailyReports.filter((order: any) =>
-      order.branchId === branchId &&
-      order.productId === productId
+    const result = this.dailyReports.filter(
+      (order: any) =>
+        order.branchId === branchId && order.productId === productId,
     );
 
     console.log(result);
 
-
-    return result.reduce((total: number, p: any) => total + Number(p[this.selectedColumn] || 0), 0)
+    return result.reduce(
+      (total: number, p: any) => total + Number(p[this.selectedColumn] || 0),
+      0,
+    );
     console.log(result);
-
   }
 
   async onColumnChange() {
     // this.showDailyReportFromLocal()
-    this.showDailyReportFromCache()
+    this.showDailyReportFromCache();
   }
 
   ////
@@ -2825,7 +2858,9 @@ export class DashboardComponent implements OnInit {
       const year = from.getFullYear();
 
       const cache = this.getCache(); // الكاش الكامل
-      let monthCache = cache.find((c: any) => c.month === month && c.year === year);
+      let monthCache = cache.find(
+        (c: any) => c.month === month && c.year === year,
+      );
 
       // إذا لم يكن هناك كاش لهذا الشهر
       if (!monthCache) {
@@ -2833,35 +2868,38 @@ export class DashboardComponent implements OnInit {
         const endOfRange = new Date(to);
         // endOfRange.setUTCHours(23, 59, 59, 999);
 
-        console.log("startOfMonth", startOfMonth);
-        console.log("endOfRange", endOfRange);
-
+        console.log('startOfMonth', startOfMonth);
+        console.log('endOfRange', endOfRange);
 
         const q = query(
           collection(this.apiService.db, collectionNames.dailyReports),
-          where("typeId", "==", this.selectedType.id),
-          where("date", ">=", Timestamp.fromDate(startOfMonth)),
-          where("date", "<=", Timestamp.fromDate(endOfRange))
+          where('typeId', '==', this.selectedType.id),
+          where('date', '>=', Timestamp.fromDate(startOfMonth)),
+          where('date', '<=', Timestamp.fromDate(endOfRange)),
         );
 
-
         const snapshot = await getDocs(q);
-        const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const data = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
 
-        console.log("first data", data);
+        console.log('first data', data);
 
         monthCache = {
           month,
           year,
           data,
           fetchedDays: [...rangeDays],
-          lastFetchedAt: new Date().toISOString()
+          lastFetchedAt: new Date().toISOString(),
         };
 
         cache.push(monthCache);
       } else {
         // استخراج الأيام غير الموجودة في الكاش
-        const rangeDaysNeedSearch = rangeDays.filter(d => !monthCache.fetchedDays.includes(d));
+        const rangeDaysNeedSearch = rangeDays.filter(
+          (d) => !monthCache.fetchedDays.includes(d),
+        );
 
         if (rangeDaysNeedSearch.length > 0) {
           const minDay = Math.min(...rangeDaysNeedSearch);
@@ -2872,42 +2910,58 @@ export class DashboardComponent implements OnInit {
 
           const q = query(
             collection(this.apiService.db, collectionNames.dailyReports),
-            where("typeId", "==", this.selectedType.id),
-            where("date", ">=", Timestamp.fromDate(minDate)),
-            where("date", "<=", Timestamp.fromDate(maxDate))
+            where('typeId', '==', this.selectedType.id),
+            where('date', '>=', Timestamp.fromDate(minDate)),
+            where('date', '<=', Timestamp.fromDate(maxDate)),
           );
 
-          console.log("startOfMonth", minDate);
-          console.log("endOfRange", maxDate);
+          console.log('startOfMonth', minDate);
+          console.log('endOfRange', maxDate);
 
           const snapshot = await getDocs(q);
-          const newData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          const newData = snapshot.docs.map((doc) => ({
+            id: doc.id,
+            ...doc.data(),
+          }));
 
-          console.log("from server");
+          console.log('from server');
 
-          console.log("rangeDaysNeedSearch:", rangeDaysNeedSearch);
-          console.log("rangeDaysNeedSearchData:", newData);
+          console.log('rangeDaysNeedSearch:', rangeDaysNeedSearch);
+          console.log('rangeDaysNeedSearchData:', newData);
 
           // دمج البيانات بدون تكرار
           monthCache.data.push(...newData);
           monthCache.fetchedDays.push(...rangeDaysNeedSearch);
-          monthCache.fetchedDays = Array.from(new Set(monthCache.fetchedDays)).sort((a: any, b: any) => a - b);
+          monthCache.fetchedDays = Array.from(
+            new Set(monthCache.fetchedDays),
+          ).sort((a: any, b: any) => a - b);
           monthCache.lastFetchedAt = new Date().toISOString();
         }
 
         // تحديث البيانات المعدلة حسب updatedAt
-        const updatedSnapshot = await getDocs(query(
-          collection(this.apiService.db, collectionNames.dailyReports),
-          where("typeId", "==", this.selectedType.id),
-          where("updatedAt", ">=", Timestamp.fromDate(new Date(monthCache.lastFetchedAt)))
-        ));
+        const updatedSnapshot = await getDocs(
+          query(
+            collection(this.apiService.db, collectionNames.dailyReports),
+            where('typeId', '==', this.selectedType.id),
+            where(
+              'updatedAt',
+              '>=',
+              Timestamp.fromDate(new Date(monthCache.lastFetchedAt)),
+            ),
+          ),
+        );
 
-        const updatedData = updatedSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const updatedData = updatedSnapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
 
         console.log('updatedData', updatedData);
 
         for (const updated of updatedData) {
-          const index = monthCache.data.findIndex((d: any) => d.id === updated.id);
+          const index = monthCache.data.findIndex(
+            (d: any) => d.id === updated.id,
+          );
           if (index !== -1) {
             monthCache.data[index] = updated;
           } else {
@@ -2918,18 +2972,22 @@ export class DashboardComponent implements OnInit {
         monthCache.lastFetchedAt = new Date().toISOString();
 
         // تحديث الكاش داخل القائمة
-        const index = cache.findIndex((c: any) => c.month === month && c.year === year);
+        const index = cache.findIndex(
+          (c: any) => c.month === month && c.year === year,
+        );
         if (index !== -1) cache[index] = monthCache;
         else cache.push(monthCache);
       }
 
       // حفظ الكاش النهائي
       activityStorage.setItem('dailyCache', JSON.stringify(cache));
-      console.log("✅ Cache updated:", cache);
+      console.log('✅ Cache updated:', cache);
 
       // استخراج البيانات للعرض
       const latestCache = this.getCache();
-      const target = latestCache.find((c: any) => c.month === month && c.year === year);
+      const target = latestCache.find(
+        (c: any) => c.month === month && c.year === year,
+      );
       if (target) {
         const fromDate = new Date(this.startDate);
         const toDate = new Date(this.endDate);
@@ -2943,15 +3001,14 @@ export class DashboardComponent implements OnInit {
           return itemDate >= fromDate && itemDate <= toDate;
         });
 
-        console.log("📊 Loaded dailyReports:", this.dailyReports);
+        console.log('📊 Loaded dailyReports:', this.dailyReports);
       }
     } catch (error) {
-      console.error("❌ Error in showDailyReportFromCache:", error);
+      console.error('❌ Error in showDailyReportFromCache:', error);
     } finally {
       this.isLoading = false;
     }
   }
-
 
   // async showDailyReportFromCache() {
 
@@ -2974,10 +3031,6 @@ export class DashboardComponent implements OnInit {
   //       rangeDays.push(current.getDate());
   //       current.setDate(current.getDate() + 1);
   //     }
-
-
-
-
 
   //     const month = from.getMonth();
   //     const year = from.getFullYear();
@@ -3007,7 +3060,6 @@ export class DashboardComponent implements OnInit {
   //       });
 
   //       console.log("dataaa", data);
-
 
   //       monthCache = { month, year, data: [], lastFetchedAt: '', fetchedDays: [] };
   //       monthCache.data = data
@@ -3048,14 +3100,12 @@ export class DashboardComponent implements OnInit {
   //         console.log("rangeDaysNeedSearch", rangeDaysNeedSearch);
   //         console.log("rangeDaysNeedSearchData", data);
 
-
   //         monthCache.data.push(...data)
   //         monthCache.fetchedDays.push(...rangeDaysNeedSearch)
   //         const now = new Date();
   //         monthCache.lastFetchedAt = now.toISOString();
 
   //         // ثم مباشرة:
-
 
   //         // إيجاد موقع العنصر في الكاش
   //         const index = cache.findIndex((c: any) => c.month === month && c.year === year);
@@ -3068,9 +3118,6 @@ export class DashboardComponent implements OnInit {
 
   //       }
   //       // حفظ التحديث
-
-
-
 
   //       // 1. جلب التحديثات
   //       const q1 = query(
@@ -3101,7 +3148,6 @@ export class DashboardComponent implements OnInit {
 
   //       // activityStorage.setItem('dailyCache', JSON.stringify(cache));
 
-
   //       //  activityStorage.setItem('dailyCache', JSON.stringify(cache));
 
   //     }
@@ -3117,7 +3163,6 @@ export class DashboardComponent implements OnInit {
   //       console.log('dailyReports', this.dailyReports);
   //       console.log('rgg', this.dailyReports);
 
-
   //     }
 
   //   } catch (error) {
@@ -3131,7 +3176,6 @@ export class DashboardComponent implements OnInit {
 
   // }
 
-
   cleanupOldCache() {
     const today = new Date();
     const currentMonth = today.getMonth();
@@ -3140,7 +3184,9 @@ export class DashboardComponent implements OnInit {
 
     if (currentDay >= 6) {
       const cache = this.getCache();
-      const updatedCache = cache.filter((c: any) => c.month === currentMonth && c.year === currentYear);
+      const updatedCache = cache.filter(
+        (c: any) => c.month === currentMonth && c.year === currentYear,
+      );
       activityStorage.setItem('dailyCache', JSON.stringify(updatedCache));
     }
   }
@@ -3163,25 +3209,22 @@ export class DashboardComponent implements OnInit {
     to.setUTCHours(23, 59, 59, 999);
     const q = query(
       collection(this.apiService.db, collectionNames.branchesOrders),
-      where("typeId", "==", this.selectedType.id),
-      where("branchId", "==", branch.id),
-      where("city", "==", this.selectedCity),
-      where("createdAt", ">=", Timestamp.fromDate(from)),
-      where("createdAt", "<=", Timestamp.fromDate(to))
+      where('typeId', '==', this.selectedType.id),
+      where('branchId', '==', branch.id),
+      where('city', '==', this.selectedCity),
+      where('createdAt', '>=', Timestamp.fromDate(from)),
+      where('createdAt', '<=', Timestamp.fromDate(to)),
     );
 
     const snapshot = await getDocs(q);
 
-    const data = snapshot.docs.map(doc => {
+    const data = snapshot.docs.map((doc) => {
       return {
         id: doc.id,
-        ...doc.data()
+        ...doc.data(),
       };
     });
 
-    console.log("data1223", data);
-
+    console.log('data1223', data);
   }
-
-
 }
