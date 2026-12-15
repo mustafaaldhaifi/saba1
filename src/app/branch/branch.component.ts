@@ -317,6 +317,27 @@ export class BranchComponent {
     this.transferError = '';
   }
 
+  private settleNegativeClosingStock(row: any, children?: any[], addProductId?: string): void {
+    const grouped = children?.length ? children : undefined;
+    const calculationRow = grouped ? { ...row, products: grouped } : row;
+    const unit = Number(row.productUnit ?? 1);
+    const remaining = Number(this.calculateClosingStock(calculationRow, undefined, unit));
+
+    if (remaining < 0) {
+      const target = grouped
+        ? grouped.find((child: any) => child.productId === addProductId)
+          ?? grouped.find((child: any) => !child.isSales)
+          ?? grouped[0]
+        : row;
+      target.add = Number(target.add || 0) - remaining;
+    }
+
+    if (grouped) {
+      row.add = grouped.reduce((sum: number, child: any) => sum + Number(child.add || 0), 0);
+    }
+    row.closeStock = this.calculateClosingStock(calculationRow, undefined, unit);
+  }
+
   private applyAcceptedTransferToRow(item: any, quantity: number, addProductId?: string): void {
     item.transfer = Number(item.transfer || 0) + quantity;
     let remaining = Number(this.calculateClosingStock(item, undefined, item.productUnit ?? 1));
@@ -4411,43 +4432,20 @@ export class BranchComponent {
         const currentNet = dayState['acceptedNet'] || {};
         for (const row of newCombinedData) {
           const children = groupedChildren.get(row.productId);
-          const calculationRow = () => children ? { ...row, products: children } : row;
           const expectedTransfer =
             Number(baseTransfers.get(row.productId) || 0) +
             Number(currentNet[row.productId] || 0);
           if (Number(row.transfer || 0) !== expectedTransfer) {
             row.transfer = expectedTransfer;
-            row.closeStock = this.calculateClosingStock(
-              calculationRow(),
-              undefined,
-              row.productUnit || 1,
-            );
           }
           const reserved = Number(
             dayState['reservedQuantities']?.[row.productId] || 0,
           );
           row.pendingTransferQty = reserved;
-          if (Number(currentNet[row.productId] || 0) > 0) {
-            const remaining = Number(this.calculateClosingStock(
-              calculationRow(), undefined, row.productUnit || 1,
-            ));
-            if (remaining < 0) {
-              const addProductId = dayState['addProducts']?.[row.productId];
-              const addTarget = children?.length
-                ? children.find((child: any) => child.productId === addProductId)
-                  ?? children.find((child: any) => !child.isSales)
-                  ?? children[0]
-                : row;
-              addTarget.add = Number(addTarget.add || 0) + Math.abs(remaining);
-            }
-          }
-          if (children) {
-            row.add = children.reduce((sum, child) => sum + Number(child.add || 0), 0);
-            row.closeStock = this.calculateClosingStock(
-              calculationRow(), undefined, row.productUnit || 1,
+          if (!row.parentProduct || !groupedChildren.has(row.parentProduct)) {
+            this.settleNegativeClosingStock(
+              row, children, dayState['addProducts']?.[row.productId],
             );
-          } else if (Number(currentNet[row.productId] || 0) > 0) {
-            row.closeStock = this.calculateClosingStock(row, undefined, row.productUnit || 1);
           }
         }
         for (const stock of openStockToAdd) {
@@ -5741,6 +5739,7 @@ export class BranchComponent {
       batch.update(docRef2, withActivityId({ updatedAt: Timestamp.now() }));
       ////
       for (const element of this.orderDailyToUpdate) {
+        this.settleNegativeClosingStock(element, element.products);
         // تحديث المنتجات الفرعية
         if (element.products) {
           for (const subProduct of element.products) {
@@ -5955,17 +5954,11 @@ export class BranchComponent {
               )
             : Number(item.freeIncrease || 0);
 
-          const closeStock =
-            Number(item.openingStockQnt || 0) +
-            Number(item.recieved * element.productUnit || 0) +
-            add +
-            Number(item.canceled || 0) -
-            sales -
-            staffMeal -
-            Number(item.transfer || 0) -
-            Number(item.directTransfer || 0) -
-            freeIncrease -
-            dameged;
+          const closeStock = Number(this.calculateClosingStock(
+            element.products?.length ? { ...item, products: element.products } : item,
+            undefined,
+            Number(element.productUnit ?? 1),
+          ));
 
           const updateData: any = {
             updatedAt: Timestamp.now(),
