@@ -13,6 +13,7 @@ export interface TransferDraft {
   destinationBranchName: string;
   transferKind: TransferKind;
   returnOfTransferId?: string;
+  addProductId?: string;
 }
 
 export interface InventoryTransfer extends TransferDraft {
@@ -170,6 +171,10 @@ export class InventoryTransferService {
       }
     }
     return runTransaction(db, async tx => {
+      const addProductId = item.addProductId;
+      const senderAddRef = addProductId
+        ? doc(db, 'dailyReports', `${activityId}_${item.sourceBranchId}_5_${item.businessDate}_${addProductId}`)
+        : null;
       const sourceDayRef = doc(db, 'inventoryTransferDays', `${activityId}_${item.sourceBranchId}_5_${item.businessDate}`);
       const destinationDayRef = doc(db, 'inventoryTransferDays', `${activityId}_${branchId}_5_${recipientDay}`);
       const senderRef = doc(db, 'dailyReports', initial.data()['sourceReportId']);
@@ -184,6 +189,7 @@ export class InventoryTransferService {
       if (!fresh.exists() || fresh.data()['status'] !== 'pending') throw new Error('تم الرد على هذا التحويل مسبقًا.');
       const transfer = fresh.data();
       if (transfer['activityId'] !== activityId || transfer['destinationBranchId'] !== branchId ||
+        transfer['addProductId'] !== addProductId ||
         transfer['expiresAt']?.toMillis?.() <= Date.now()) throw new Error('انتهت صلاحية التحويل.');
       const quantity = Number(transfer['quantity']);
       const productId = String(transfer['productId']);
@@ -192,8 +198,6 @@ export class InventoryTransferService {
         Number(sourceDay.data()?.['reservedQuantities']?.[productId]) !== quantity ||
         (sourceMarker.exists() && (!sender.exists() || Number(sender.data()['pendingTransferQty']) !== quantity)) ||
         (!sourceMarker.exists() && sender.exists())) throw new Error('حالة الجرد لا تطابق التحويل.');
-      if (accept && (sender.exists() ? Number(sender.data()['closeStock']) : Number(transfer['availableAtSend'])) < quantity)
-        throw new Error('الرصيد المتاح لا يكفي.');
       if (accept && destinationMarker.exists() && !receiver.exists()) throw new Error('سجل الجرد للمستلم غير متاح.');
       if (accept && parentRef && (!parent?.exists() || parent.data()['status'] !== 'accepted' ||
         Number(parent.data()['returnedQuantity'] || 0) + quantity > Number(parent.data()['quantity'])))
@@ -202,16 +206,34 @@ export class InventoryTransferService {
       const senderStockRef = sender.exists() ? doc(db, 'openingStock', sender.data()['openingStockId'] || `${item.sourceBranchId}_5_${productId}`) : null;
       const receiverStockRef = receiver.exists() ? doc(db, 'openingStock', receiver.data()['openingStockId'] || `${branchId}_5_${productId}`) : null;
       const senderSummaryRef = doc(db, 'product_monthly_summaries', summaryId(item.sourceBranchId, item.businessDate, productId));
+      const senderAddSummaryRef = senderAddRef
+        ? doc(db, 'product_monthly_summaries', summaryId(item.sourceBranchId, item.businessDate, addProductId!))
+        : null;
       const receiverSummaryRef = receiver.exists() ? doc(db, 'product_monthly_summaries', summaryId(branchId, recipientDay, productId)) : null;
-      const [senderStock, receiverStock, senderSummary, receiverSummary] = await Promise.all([
+      const [senderStock, receiverStock, senderSummary, receiverSummary, senderAdd, senderAddSummary] = await Promise.all([
         senderStockRef ? tx.get(senderStockRef) : Promise.resolve(null),
         receiverStockRef ? tx.get(receiverStockRef) : Promise.resolve(null),
         sender.exists() ? tx.get(senderSummaryRef) : Promise.resolve(null),
         receiverSummaryRef ? tx.get(receiverSummaryRef) : Promise.resolve(null),
+        sender.exists() && senderAddRef ? tx.get(senderAddRef) : Promise.resolve(null),
+        sender.exists() && senderAddSummaryRef ? tx.get(senderAddSummaryRef) : Promise.resolve(null),
       ]);
       if (accept && ((sender.exists() && (!senderStock?.exists() || !senderSummary?.exists())) ||
         (receiver.exists() && (!receiverStock?.exists() || !receiverSummary?.exists()))))
         throw new Error('بيانات الرصيد أو الملخص غير مكتملة.');
+      if (accept && sender.exists() && senderAddRef &&
+        (!senderAdd?.exists() || !senderAddSummary?.exists() ||
+          senderAdd.data()['parentProduct'] !== productId ||
+          senderAdd.data()['productId'] !== addProductId ||
+          senderAdd.data()['branchId'] !== item.sourceBranchId ||
+          senderAdd.data()['typeId'] !== '5' ||
+          senderAdd.data()['activityId'] !== activityId))
+        throw new Error('سجل الصنف الفرعي للجرد غير مكتمل.');
+      const senderClose = sender.exists() ? Number(sender.data()['closeStock']) : 0;
+      if (accept && sender.exists() && !Number.isFinite(senderClose))
+        throw new Error('المتبقي في تقرير الفرع المُرسل غير صالح.');
+      const shortage = accept && sender.exists() ? Math.max(0, quantity - senderClose) : 0;
+      const senderCloseAfter = senderClose - quantity + shortage;
 
       const status = accept ? 'accepted' : 'rejected';
       tx.update(ref, { status, respondedAt: serverTimestamp(), respondedBy: user.uid,
@@ -222,17 +244,29 @@ export class InventoryTransferService {
         [`reservedQuantities.${productId}`]: deleteField(),
         [`pendingDeadlines.${productId}`]: deleteField(),
         ...(accept ? { [`acceptedNet.${productId}`]: Number(sourceDay.data()?.['acceptedNet']?.[productId] || 0) + quantity,
+          ...(addProductId ? { [`addProducts.${productId}`]: addProductId } : {}),
           [`lockedProducts.${productId}`]: true } : {}), updatedAt: serverTimestamp(),
       });
       if (sender.exists()) tx.update(senderRef, { pendingTransferQty: 0, transferStatus: status,
         ...(accept ? { transfer: Number(sender.data()['transfer'] || 0) + quantity,
-          closeStock: Number(sender.data()['closeStock']) - quantity } : {}) });
+          add: Number(sender.data()['add'] || 0) + shortage,
+          closeStock: senderCloseAfter } : {}) });
+      if (accept && shortage > 0 && senderAddRef && senderAdd?.exists())
+        tx.update(senderAddRef, { add: Number(senderAdd.data()['add'] || 0) + shortage,
+          updatedAt: serverTimestamp() });
       if (senderSummary?.exists()) {
         const previous = summaryDay(senderSummary.data(), item.businessDate);
         tx.set(senderSummaryRef, { [`days.${item.businessDate.slice(8)}`]: {
           ...previous, pendingTransferQty: 0,
           ...(accept ? { transfer: Number(sender.data()?.['transfer'] || 0) + quantity,
-            closeStock: Number(sender.data()?.['closeStock']) - quantity } : {}),
+            add: Number(sender.data()?.['add'] || 0) + shortage,
+            closeStock: senderCloseAfter } : {}),
+        }, updatedAt: serverTimestamp() }, { merge: true });
+      }
+      if (accept && shortage > 0 && senderAddSummaryRef && senderAddSummary?.exists()) {
+        const previous = summaryDay(senderAddSummary.data(), item.businessDate);
+        tx.set(senderAddSummaryRef, { [`days.${item.businessDate.slice(8)}`]: {
+          ...previous, add: Number(senderAdd!.data()?.['add'] || 0) + shortage,
         }, updatedAt: serverTimestamp() }, { merge: true });
       }
       if (accept) {
@@ -241,7 +275,7 @@ export class InventoryTransferService {
         tx.set(destinationDayRef, { activityId, branchId, businessDate: recipientDay,
           acceptedNet: { [productId]: Number(destinationDay.data()?.['acceptedNet']?.[productId] || 0) - quantity },
           lockedProducts: { [productId]: true }, updatedAt: serverTimestamp() }, { merge: true });
-        if (senderStockRef) tx.update(senderStockRef, { openingStockQnt: increment(-quantity), updatedAt: serverTimestamp() });
+        if (senderStockRef) tx.update(senderStockRef, { openingStockQnt: increment(shortage - quantity), updatedAt: serverTimestamp() });
         if (receiver.exists()) {
           tx.update(recipientReportRef, { transfer: Number(receiver.data()['transfer'] || 0) - quantity,
             closeStock: Number(receiver.data()['closeStock']) + quantity, transferLocked: true,
@@ -275,11 +309,12 @@ export class InventoryTransferService {
     const safeId = (value: string) => /^[a-zA-Z0-9_-]{1,160}$/.test(value);
     if (!safeId(branchId) || !safeId(draft.productId) || !safeId(draft.destinationBranchId) ||
       (draft.returnOfTransferId && !safeId(draft.returnOfTransferId)) ||
+      (draft.addProductId && (!safeId(draft.addProductId) || draft.addProductId === draft.productId)) ||
       (sourceReportId && !safeId(sourceReportId)) || (openingStockId && !safeId(openingStockId)) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(businessDate) ||
       !['returnable', 'nonReturnable'].includes(draft.transferKind) ||
       !Number.isFinite(draft.quantity) || draft.quantity <= 0 ||
-      !Number.isFinite(availableInDraft) || availableInDraft < draft.quantity ||
+      !Number.isFinite(availableInDraft) ||
       branchId === draft.destinationBranchId) throw new Error('بيانات التحويل غير صحيحة.');
 
     const db = this.firebase.db;
@@ -289,6 +324,7 @@ export class InventoryTransferService {
     const senderRef = doc(db, 'dailyReports', sourceReportId || `${activityId}_${branchId}_5_${businessDate}_${draft.productId}`);
     const openingRef = doc(db, 'openingStock', openingStockId || `${branchId}_5_${draft.productId}`);
     const productRef = doc(db, 'products', draft.productId);
+    const addProductRef = draft.addProductId ? doc(db, 'products', draft.addProductId) : null;
     const stateRef = doc(db, 'inventoryTransferDays', transferDayId(branchId, businessDate));
     const transferRef = doc(collection(db, 'inventoryTransfers'));
     const parentRef = draft.returnOfTransferId ? doc(db, 'inventoryTransfers', draft.returnOfTransferId) : null;
@@ -304,9 +340,10 @@ export class InventoryTransferService {
       throw new Error('يجب إرسال التحويل من يوم الجرد المفتوح.');
 
     await runTransaction(db, async tx => {
-      const [source, destination, marker, sender, opening, product, state, parent] = await Promise.all([
+      const [source, destination, marker, sender, opening, product, state, parent, addProduct] = await Promise.all([
         tx.get(sourceRef), tx.get(destinationRef), tx.get(markerRef), tx.get(senderRef),
         tx.get(openingRef), tx.get(productRef), tx.get(stateRef), parentRef ? tx.get(parentRef) : Promise.resolve(null),
+        addProductRef ? tx.get(addProductRef) : Promise.resolve(null),
       ]);
       if (!source.exists() || !destination.exists() || source.data()['status'] === 'archived' ||
         destination.data()['status'] === 'archived' || marker.exists() || sender.exists() ||
@@ -322,7 +359,9 @@ export class InventoryTransferService {
         Number(parent.data()['returnedQuantity'] || 0) + draft.quantity > Number(parent.data()['quantity'])))
         throw new Error('كمية الإرجاع تتجاوز التحويل الأصلي.');
       const available = Number(opening.data()['openingStockQnt']) - Number(state.data()?.['acceptedNet']?.[draft.productId] || 0);
-      if (!Number.isFinite(available) || draft.quantity > Math.min(available, availableInDraft))
+      if (addProductRef && (!addProduct?.exists() || addProduct.data()['parentProduct'] !== draft.productId))
+        throw new Error('صنف الجرد الفرعي لا يتبع المنتج المُرسل.');
+      if (!Number.isFinite(available))
         throw new Error('الرصيد المتاح لا يكفي للتحويل.');
       const expiresAt = transferExpiry(today);
       tx.set(transferRef, {
@@ -331,6 +370,7 @@ export class InventoryTransferService {
         destinationBranchName: String(destination.data()['name'] || draft.destinationBranchId),
         productId: draft.productId, productName: String(draft.productName || draft.productId),
         quantity: draft.quantity, transferKind: draft.transferKind,
+        ...(draft.addProductId ? { addProductId: draft.addProductId } : {}),
         ...(parentRef ? { returnOfTransferId: parentRef.id } : {}),
         sourceReportId: senderRef.id, businessDate, typeId: '5', status: 'pending',
         availableAtSend: available, expiresAt, createdAt: serverTimestamp(),

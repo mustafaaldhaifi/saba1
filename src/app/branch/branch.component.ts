@@ -199,11 +199,10 @@ export class BranchComponent {
     if (
       !this.canEnterTransfer(item) ||
       !Number.isFinite(quantity) ||
-      quantity <= 0 ||
-      quantity > Number(item.closeStock)
+      quantity <= 0
     ) {
       item.pendingTransferQty = '';
-      alert('أدخل كمية صحيحة لا تتجاوز المتبقي.');
+      alert('أدخل كمية تحويل موجبة وصحيحة.');
       return;
     }
     this.transferModalItem = item;
@@ -242,6 +241,9 @@ export class BranchComponent {
       destinationBranchId: branch.id,
       destinationBranchName: branch.name,
       transferKind: this.transferModalKind,
+      ...(item.products?.length
+        ? { addProductId: (item.products.find((product: any) => !product.isSales) ?? item.products[0]).productId }
+        : {}),
       ...(this.transferReturnParent
         ? { returnOfTransferId: this.transferReturnParent.id }
         : {}),
@@ -299,13 +301,12 @@ export class BranchComponent {
       !this.dateToAddInDaily ||
       !row ||
       !this.canEnterTransfer(row) ||
-      Number(row.closeStock) <= 0 ||
       outstanding <= 0
     ) {
       alert('افتح جرد يوم متاح لهذا الصنف قبل تسجيل الإرجاع.');
       return;
     }
-    row.pendingTransferQty = Math.min(outstanding, Number(row.closeStock));
+    row.pendingTransferQty = outstanding;
     this.transferReturnParent = transfer;
     this.transferModalItem = row;
     this.transferModalKind = 'nonReturnable';
@@ -314,6 +315,21 @@ export class BranchComponent {
     ];
     this.transferModalBranchId = transfer.sourceBranchId;
     this.transferError = '';
+  }
+
+  private applyAcceptedTransferToRow(item: any, quantity: number, addProductId?: string): void {
+    item.transfer = Number(item.transfer || 0) + quantity;
+    let remaining = Number(this.calculateClosingStock(item, undefined, item.productUnit ?? 1));
+    if (quantity > 0 && remaining < 0) {
+      const addTarget = item.products?.length
+        ? item.products.find((product: any) => product.productId === addProductId)
+          ?? item.products.find((product: any) => !product.isSales)
+          ?? item.products[0]
+        : item;
+      addTarget.add = Number(addTarget.add || 0) + Math.abs(remaining);
+      remaining = Number(this.calculateClosingStock(item, undefined, item.productUnit ?? 1));
+    }
+    item.closeStock = remaining;
   }
 
   async decideTransfer(
@@ -366,12 +382,7 @@ export class BranchComponent {
                 this.transferDayState['acceptedNet']?.[item.productId] || 0,
               );
             if (difference) {
-              item.transfer = Number(item.transfer || 0) + difference;
-              item.closeStock = this.calculateClosingStock(
-                item,
-                undefined,
-                item.productUnit || 1,
-              );
+              this.applyAcceptedTransferToRow(item, difference, fresh['addProducts']?.[item.productId]);
             }
           }
           this.transferDayState = fresh;
@@ -449,12 +460,7 @@ export class BranchComponent {
         Number(fresh['acceptedNet']?.[item.productId] || 0) -
         Number(this.transferDayState['acceptedNet']?.[item.productId] || 0);
       if (difference) {
-        item.transfer = Number(item.transfer || 0) + difference;
-        item.closeStock = this.calculateClosingStock(
-          item,
-          undefined,
-          item.productUnit || 1,
-        );
+        this.applyAcceptedTransferToRow(item, difference, fresh['addProducts']?.[item.productId]);
       }
       if (
         fresh['pendingProducts']?.[item.productId] ||
@@ -2739,12 +2745,7 @@ export class BranchComponent {
           this.transferDayState['acceptedNet']?.[item.productId] || 0,
         );
         if (net && !this.isReadDailyMode) {
-          item.transfer = Number(item.transfer || 0) + net;
-          item.closeStock = this.calculateClosingStock(
-            item,
-            undefined,
-            item.productUnit || 1,
-          );
+          this.applyAcceptedTransferToRow(item, net, this.transferDayState['addProducts']?.[item.productId]);
         }
         if (!this.isReadDailyMode) {
           item.pendingTransferQty = Number(
@@ -4272,6 +4273,10 @@ export class BranchComponent {
 
     this.isLoading = true;
 
+    const groupedChildren = new Map<string, any[]>(
+      this.combinedData.filter((row: any) => row.products?.length)
+        .map((row: any) => [row.productId, row.products] as [string, any[]]),
+    );
     const newCombinedData = this.dailyReportTransactions.flattenForSave(
       this.combinedData,
     );
@@ -4405,13 +4410,15 @@ export class BranchComponent {
         const dayState = daySnapshot.data() || {};
         const currentNet = dayState['acceptedNet'] || {};
         for (const row of newCombinedData) {
+          const children = groupedChildren.get(row.productId);
+          const calculationRow = () => children ? { ...row, products: children } : row;
           const expectedTransfer =
             Number(baseTransfers.get(row.productId) || 0) +
             Number(currentNet[row.productId] || 0);
           if (Number(row.transfer || 0) !== expectedTransfer) {
             row.transfer = expectedTransfer;
             row.closeStock = this.calculateClosingStock(
-              row,
+              calculationRow(),
               undefined,
               row.productUnit || 1,
             );
@@ -4419,13 +4426,29 @@ export class BranchComponent {
           const reserved = Number(
             dayState['reservedQuantities']?.[row.productId] || 0,
           );
-          const closeStock = Number(row.closeStock);
-          if (reserved > 0 && closeStock < reserved) {
-            throw new Error(
-              `رصيد ${row.productName || row.productId} (${closeStock}) أقل من التحويل المعلّق (${reserved}).`,
-            );
-          }
           row.pendingTransferQty = reserved;
+          if (Number(currentNet[row.productId] || 0) > 0) {
+            const remaining = Number(this.calculateClosingStock(
+              calculationRow(), undefined, row.productUnit || 1,
+            ));
+            if (remaining < 0) {
+              const addProductId = dayState['addProducts']?.[row.productId];
+              const addTarget = children?.length
+                ? children.find((child: any) => child.productId === addProductId)
+                  ?? children.find((child: any) => !child.isSales)
+                  ?? children[0]
+                : row;
+              addTarget.add = Number(addTarget.add || 0) + Math.abs(remaining);
+            }
+          }
+          if (children) {
+            row.add = children.reduce((sum, child) => sum + Number(child.add || 0), 0);
+            row.closeStock = this.calculateClosingStock(
+              calculationRow(), undefined, row.productUnit || 1,
+            );
+          } else if (Number(currentNet[row.productId] || 0) > 0) {
+            row.closeStock = this.calculateClosingStock(row, undefined, row.productUnit || 1);
+          }
         }
         for (const stock of openStockToAdd) {
           const matchingRow = newCombinedData.find(
