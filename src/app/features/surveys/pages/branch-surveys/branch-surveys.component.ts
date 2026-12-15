@@ -48,6 +48,7 @@ export class BranchSurveysComponent implements OnInit, OnDestroy {
   showLicenseQrNotice = false;
   form!: FormGroup;
   inventoryRows: Array<{ id: string; name: string; expectedQuantity: number }> = [];
+  weeklyExcessTotals: Record<string, number> = {};
   inventoryReferenceDate = '';
   inventoryCountsLocked = false;
   inventoryBaselineChanged = false;
@@ -259,6 +260,7 @@ export class BranchSurveysComponent implements OnInit, OnDestroy {
       baseline = { date: '', products: [] };
     }
     const lockedAnswers = this.inventoryCountsLocked ? current?.inventoryAnswers ?? {} : {};
+    this.weeklyExcessTotals = await this.service.getWeeklyDailyExcess(this.branchId, item.survey, item.occurrenceDate);
     this.inventoryRows = this.inventoryCountsLocked
       ? Object.entries(lockedAnswers).map(([id, answer]) => ({ id, name: answer.productName, expectedQuantity: answer.expectedQuantity }))
       : baseline.products;

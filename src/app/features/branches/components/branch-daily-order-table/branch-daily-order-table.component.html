@@ -9,6 +9,7 @@
                         </th>
                         <th [style.display]="isColumnHidden('recieved') ? 'none' : null">المستلم</th>
                         <th [style.display]="isColumnHidden('add') ? 'none' : null">الجرد</th>
+                        <th>الكميات الفائضة اليومية</th>
                         <th [style.display]="isColumnHidden('sales') ? 'none' : null">مبيعات</th>
                         <th [style.display]="isColumnHidden('staffMeal') ? 'none' : null">وجبة موظف</th>
                         <th [style.display]="isColumnHidden('freeIncrease') ? 'none' : null">تعويض زبون</th>
@@ -108,6 +109,15 @@
                         </td>
 
 
+
+                        <td>
+                            <ng-container *ngIf="item.products?.length; else normalExcess">
+                                <div class="d-flex flex-column gap-2 w-100">
+                                    <div *ngFor="let subProduct of item.products">{{ subProduct.dailyExcessQuantity || 0 }}</div>
+                                </div>
+                            </ng-container>
+                            <ng-template #normalExcess>{{ item.dailyExcessQuantity || 0 }}</ng-template>
+                        </td>
 
                         <ng-container *ngIf="item.products?.length; else normalProduct2">
                             <td [style.display]="isColumnHidden('sales') ? 'none' : null">

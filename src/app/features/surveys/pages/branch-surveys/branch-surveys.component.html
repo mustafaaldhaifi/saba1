@@ -68,9 +68,10 @@
             <p class="expired-warning" role="alert" *ngIf="inventoryBaselineChanged">تغير رصيد الجرد بعد حفظ الكميات. تواصل مع الإدارة لمراجعة الاستبيان قبل الإرسال.</p>
             <p class="copied-notice" *ngIf="inventoryCountsLocked && inventoryReferenceDate">رصيد المقارنة من الجرد اليومي بتاريخ {{ getDateLabel(inventoryReferenceDate) }}.</p>
             <div class="survey-table-wrap" *ngIf="inventoryRows.length">
-              <table class="inventory-table" [class.inventory-count-stage]="!inventoryCountsLocked"><thead><tr><th>الصنف</th><th>الموجود الفعلي</th><th *ngIf="inventoryCountsLocked">العجز</th><th *ngIf="inventoryCountsLocked">سبب العجز</th></tr></thead>
+              <table class="inventory-table" [class.inventory-count-stage]="!inventoryCountsLocked"><thead><tr><th>الصنف</th><th>الكميات الفائضة اليومية</th><th>الموجود الفعلي</th><th *ngIf="inventoryCountsLocked">العجز</th><th *ngIf="inventoryCountsLocked">سبب العجز</th></tr></thead>
                 <tbody><tr *ngFor="let product of inventoryRows" [formGroupName]="product.id">
                   <td>{{ product.name }}</td>
+                  <td>{{ weeklyExcessTotals[product.id] || 0 }}</td>
                   <td><input *ngIf="!inventoryCountsLocked" style="width: 70px;" type="number" min="0" step="any" formControlName="actualQuantity" [attr.aria-label]="'الموجود الفعلي: ' + product.name"><span *ngIf="inventoryCountsLocked">{{ form.get([product.id, 'actualQuantity'])?.value }}</span></td>
                   <td *ngIf="inventoryCountsLocked" [class.inventory-negative]="inventoryDifference(product)! < 0">{{ inventoryDifference(product)! < 0 ? inventoryDifferenceLabel(product) : '—' }}</td>
                   <td *ngIf="inventoryCountsLocked"><input *ngIf="inventoryDifference(product)! < 0" formControlName="reason" placeholder="سبب النقص" [attr.aria-label]="'سبب العجز: ' + product.name"><span *ngIf="inventoryDifference(product) === null || inventoryDifference(product)! >= 0">—</span></td>

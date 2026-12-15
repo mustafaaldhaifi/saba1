@@ -105,6 +105,7 @@ export interface InventorySurveyAnswer {
   reason: string;
   referenceDate: string;
   appliedSurplus?: number;
+  weeklyDailyExcess?: number;
 }
 
 /** Only the latest scheduled occurrence is required. */

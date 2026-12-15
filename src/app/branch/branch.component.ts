@@ -321,6 +321,13 @@ export class BranchComponent {
     const grouped = children?.length ? children : undefined;
     const calculationRow = grouped ? { ...row, products: grouped } : row;
     const unit = Number(row.productUnit ?? 1);
+    // Remove the previous automatic adjustment before calculating the new one.
+    // This also handles edits that reduce a quantity after an earlier shortage.
+    for (const target of grouped ?? [row]) {
+      const previous = Number(target.dailyExcessQuantity || 0);
+      target.add = Number(target.add || 0) - previous;
+      target.dailyExcessQuantity = 0;
+    }
     const remaining = Number(this.calculateClosingStock(calculationRow, undefined, unit));
 
     if (remaining < 0) {
@@ -330,27 +337,19 @@ export class BranchComponent {
           ?? grouped[0]
         : row;
       target.add = Number(target.add || 0) - remaining;
+      target.dailyExcessQuantity = -remaining;
     }
 
     if (grouped) {
       row.add = grouped.reduce((sum: number, child: any) => sum + Number(child.add || 0), 0);
+      row.dailyExcessQuantity = grouped.reduce((sum: number, child: any) => sum + Number(child.dailyExcessQuantity || 0), 0);
     }
     row.closeStock = this.calculateClosingStock(calculationRow, undefined, unit);
   }
 
   private applyAcceptedTransferToRow(item: any, quantity: number, addProductId?: string): void {
     item.transfer = Number(item.transfer || 0) + quantity;
-    let remaining = Number(this.calculateClosingStock(item, undefined, item.productUnit ?? 1));
-    if (quantity > 0 && remaining < 0) {
-      const addTarget = item.products?.length
-        ? item.products.find((product: any) => product.productId === addProductId)
-          ?? item.products.find((product: any) => !product.isSales)
-          ?? item.products[0]
-        : item;
-      addTarget.add = Number(addTarget.add || 0) + Math.abs(remaining);
-      remaining = Number(this.calculateClosingStock(item, undefined, item.productUnit ?? 1));
-    }
-    item.closeStock = remaining;
+    this.settleNegativeClosingStock(item, item.products, addProductId);
   }
 
   async decideTransfer(
@@ -2850,6 +2849,7 @@ export class BranchComponent {
           : (openingStock?.openingStockQnt ?? ''),
         recieved: report?.recieved ?? '',
         add: report?.add ?? '',
+        dailyExcessQuantity: report?.dailyExcessQuantity ?? 0,
         staffMeal: report?.staffMeal ?? '',
         transfer: report?.transfer ?? '',
         pendingTransferQty: report?.pendingTransferQty ?? 0,
@@ -3863,41 +3863,9 @@ export class BranchComponent {
     // this.combinedData[i].closeStock = updatedCloseStock;
 
     const parentRow = this.combinedData[i];
-
     const editedRow = subProduct ? parentRow.products[subProduct.i] : parentRow;
-
-    // الرصيد الافتتاحي والتحويل موجودان في الرئيسي، لذلك نحسب منه دائمًا.
-    let remaining = Number(
-      this.calculateClosingStock(
-        parentRow,
-        undefined,
-        parentRow.productUnit ?? productUnit,
-      ),
-    );
-
-    if (remaining < 0) {
-      let addTarget = editedRow;
-
-      // إذا كان التعديل في الرئيسي المجمّع، اختر صنفًا فرعيًا للجرد؛
-      // لأن الحاسبة الحالية لا تحتسب add الموجود في الرئيسي المجمّع.
-      if (!subProduct && parentRow.products?.length) {
-        addTarget =
-          parentRow.products.find((product: any) => !product.isSales) ??
-          parentRow.products[0];
-      }
-
-      addTarget.add = Number(addTarget.add || 0) + Math.abs(remaining);
-
-      remaining = Number(
-        this.calculateClosingStock(
-          parentRow,
-          undefined,
-          parentRow.productUnit ?? productUnit,
-        ),
-      );
-    }
-
-    parentRow.closeStock = remaining;
+    if (field === 'add') editedRow.dailyExcessQuantity = 0;
+    this.settleNegativeClosingStock(parentRow, parentRow.products, editedRow.productId);
 
     // if (this.combinedData[i].closeStock < 0 && this.combinedData[i].isSales !== true && isUser === true) {
 
@@ -4251,6 +4219,7 @@ export class BranchComponent {
             openingStock: Number(item.openingStockQnt || 0),
             received: Number(item.recieved || 0),
             add: Number(item.add || 0),
+            dailyExcessQuantity: Number(item.dailyExcessQuantity || 0),
             sales: Number(item.sales || 0),
             staffMeal: Number(item.staffMeal || 0),
             transfer: Number(item.transfer || 0),
@@ -5430,6 +5399,7 @@ export class BranchComponent {
         openingStockQnt: report?.openingStockQnt ?? '',
         recieved: report?.recieved ?? '',
         add: report?.add ?? '',
+        dailyExcessQuantity: report?.dailyExcessQuantity ?? 0,
         staffMeal: report?.staffMeal ?? '',
         transfer: report?.transfer ?? '',
         directTransfer: report?.directTransfer ?? '',
@@ -5900,6 +5870,7 @@ export class BranchComponent {
             openingStockQnt: data['openingStockQnt'],
             recieved: data['recieved'],
             add: data['add'],
+            dailyExcessQuantity: data['dailyExcessQuantity'],
             sales: data['sales'],
             staffMeal: data['staffMeal'],
             transfer: data['transfer'],

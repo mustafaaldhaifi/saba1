@@ -3,7 +3,7 @@ import { Injectable } from '@angular/core';
 import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, where } from '../../../core/scoped-firestore';
 import { FirebaseAppService } from '../../../core/firebase/firebase-app.service';
 import { RequiredSurvey, Survey, SurveyAnswers, SurveyResponse } from '../models/survey.models';
-import { expiredDueDates, latestDueDate, resolveSurveySchedule } from './survey-period';
+import { expiredDueDates, latestDueDate, previousDueDate, resolveSurveySchedule, scheduleForOccurrence } from './survey-period';
 import { ExpiredSurveyDocument, findSurveyWarnings } from './survey-expiry';
 import { ProductsReaderService } from '../../inventory/data/products-reader.service';
 import { DailyReportsService } from '../../../dailyReports.service';
@@ -22,6 +22,32 @@ export class SurveyService {
     private readonly api: ApiService,
     private readonly bans: SurveyBanService
   ) {}
+
+  /** Sum saved automatic daily adjustments for the seven report dates ending on this weekly occurrence. */
+  async getWeeklyDailyExcess(branchId: string, survey: Survey, occurrenceDate: string): Promise<Record<string, number>> {
+    const schedule = scheduleForOccurrence(survey, occurrenceDate);
+    if (survey.kind !== 'inventory' || schedule.type !== 'weekly') return {};
+    const previous = previousDueDate(schedule, occurrenceDate);
+    const startDate = new Date(`${previous}T00:00:00Z`);
+    startDate.setUTCDate(startDate.getUTCDate() + 1);
+    const [year, month, day] = [startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()];
+    const [endYear, endMonth, endDay] = occurrenceDate.split('-').map(Number);
+    const reports = await getDocs(query(
+      collection(this.firebase.db, collectionNames.dailyReports),
+      where('branchId', '==', branchId),
+      where('typeId', '==', survey.inventory?.typeId ?? '5'),
+      where('date', '>=', Timestamp.fromDate(new Date(year, month, day))),
+      where('date', '<', Timestamp.fromDate(new Date(endYear, endMonth - 1, endDay + 1)))
+    ));
+    const totals: Record<string, number> = {};
+    for (const report of reports.docs) {
+      const { productId, dailyExcessQuantity } = report.data();
+      if (!productId) continue;
+      const amount = Number(dailyExcessQuantity || 0);
+      if (Number.isFinite(amount) && amount > 0) totals[productId] = (totals[productId] || 0) + amount;
+    }
+    return totals;
+  }
 
 
   /**
@@ -78,6 +104,10 @@ export class SurveyService {
       throw new Error('أكمل الكمية الموجودة لكل صنف قبل الحفظ.');
     }
     await this.ensureOccurrenceAccess(branchId, survey.id, occurrenceDate);
+    const weeklyExcess = await this.getWeeklyDailyExcess(branchId, survey, occurrenceDate);
+    const savedAnswers = Object.fromEntries(Object.entries(inventoryAnswers).map(([id, answer]) => [id, {
+      ...answer, weeklyDailyExcess: weeklyExcess[id] || 0
+    }]));
     // STEP 2: A second tab or retry cannot replace already locked quantities.
     const reference = doc(this.firebase.db, 'surveyResponses', this.buildResponseId(survey.id, branchId, occurrenceDate));
     await runTransaction(this.firebase.db, async transaction => {
@@ -87,7 +117,7 @@ export class SurveyService {
       }
       transaction.set(reference, withActivityId({
         surveyId: survey.id, branchId, occurrenceDate, status: 'draft', answers: {},
-        inventoryAnswers, inventoryCountsLocked: true, countsLockedAt: serverTimestamp(), countsLockedBy: userId,
+        inventoryAnswers: savedAnswers, inventoryCountsLocked: true, countsLockedAt: serverTimestamp(), countsLockedBy: userId,
         surveySnapshot: { title: survey.title, version: survey.version, kind: 'inventory', questions: [],
           ...(survey.schedule ? { schedule: survey.schedule } : {}) },
         updatedAt: serverTimestamp(), ...(!existing.exists() ? { createdAt: serverTimestamp() } : {})
@@ -141,6 +171,7 @@ export class SurveyService {
       (answer.difference !== null && answer.difference < 0 && !answer.reason.trim())
     )) throw new Error('أكمل أعداد الأصناف وأسباب العجز قبل الإرسال.');
     const referenceDate = entries[0][1].referenceDate;
+    const weeklyExcess = await this.getWeeklyDailyExcess(branchId, survey, occurrenceDate);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || entries.some(([, answer]) => answer.referenceDate !== referenceDate)) {
       throw new Error('تاريخ الجرد المرجعي غير صحيح. حدّث الاستبيان.');
     }
@@ -282,7 +313,8 @@ export class SurveyService {
       });
       if (updateMarker) transaction.update(doc(this.firebase.db, collectionNames.dailyReportsUpdates, updateMarker.id), withActivityId({ updatedAt: serverTimestamp() }));
       const appliedAnswers = Object.fromEntries(entries.map(([id, answer]) => [id, {
-        ...answer, appliedSurplus: Math.max(0, answer.difference ?? 0)
+        ...answer, weeklyDailyExcess: weeklyExcess[id] || 0,
+        appliedSurplus: Math.max(0, answer.difference ?? 0)
       }]));
       transaction.set(responseRef, withActivityId({
         surveyId: survey.id, branchId, occurrenceDate, status: 'submitted', answers: {}, inventoryAnswers: appliedAnswers,
