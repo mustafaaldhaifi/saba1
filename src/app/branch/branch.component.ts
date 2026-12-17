@@ -3428,6 +3428,13 @@ export class BranchComponent {
         }
       });
     });
+    // Sales may deduct from a different product. Settle that product after
+    // every direct-transfer total has been recalculated.
+    for (const item of this.combinedData) {
+      if (Number(item.directTransfer || 0) !== previousTransfers.get(item.productId)) {
+        this.settleNegativeClosingStock(item, item.products);
+      }
+    }
     if (this.isReadDailyMode && !this.isDisabledDailyField()) {
       for (const item of this.combinedData) {
         if (
