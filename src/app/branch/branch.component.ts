@@ -142,7 +142,7 @@ export class BranchComponent {
   outgoingTransfers: InventoryTransfer[] = [];
   transferModalItem: any = null;
   transferModalBranchId = '';
-  transferModalKind: TransferKind = 'nonReturnable';
+  transferModalKind: TransferKind = 'returnable';
   transferReturnParent: InventoryTransfer | null = null;
   transferDecisionBusy = '';
   transferError = '';
@@ -208,7 +208,7 @@ export class BranchComponent {
     this.transferModalItem = item;
     this.transferReturnParent = null;
     this.transferModalBranchId = '';
-    this.transferModalKind = 'nonReturnable';
+    this.transferModalKind = 'returnable';
     this.transferError = '';
     try {
       this.transferBranches = await this.inventoryTransfers.branches(

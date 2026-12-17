@@ -65,9 +65,8 @@
                 <option *ngFor="let option of transferBranches" [value]="option.id">{{ option.name }}</option>
             </select>
         </label>
-        <label>نوع التحويل
-            <select name="transferKind" [(ngModel)]="transferModalKind" [disabled]="!!transferReturnParent">
-                <option value="nonReturnable">بدون استرداد</option>
+        <label *ngIf="!transferReturnParent">نوع التحويل
+            <select name="transferKind" [(ngModel)]="transferModalKind">
                 <option value="returnable">مسترد</option>
             </select>
         </label>
