@@ -500,7 +500,6 @@ export class PdfService {
 
           // 4. add
           row.push({ content: (sub.isSales || item.isSales) ? '' : (sub.add ?? '') });
-          row.push({ content: (sub.isSales || item.isSales) ? '' : (sub.dailyExcessQuantity ?? 0) });
 
           // 5. sales
           // لو sub.sales قيمته صفر أو أي قيمة أخرى، نعرضها مباشرة
@@ -566,7 +565,6 @@ export class PdfService {
           { content: item.isSales ? '' : item.openingStockQnt },
           { content: item.isSales ? '' : item.recieved },
           { content: item.isSales ? '' : item.add },
-          { content: item.isSales ? '' : (item.dailyExcessQuantity ?? 0) },
           { content: item.sales },
           { content: item.isSales ? '' : item.staffMeal },
           { content: item.isSales ? '' : (item.freeIncrease ?? '') },
@@ -594,7 +592,7 @@ export class PdfService {
             lineWidth: 0.2,
             lineColor: [0, 0, 0] as Color,
           },
-          colSpan: 7, // دمج العمودين الأول والثاني في هذا السطر
+          colSpan: 6, // توزيع الترويسة على أعمدة التقرير بعد إخفاء عمود الفائض
         },
         {
           content: ` ${date} : التاريخ`,
@@ -627,7 +625,6 @@ export class PdfService {
     headerRow.push(this.items({ name: 'الموجودة' }));
     headerRow.push(this.items({ name: 'المستلم' }));
     headerRow.push(this.items({ name: 'الجرد' }));
-    headerRow.push(this.items({ name: 'الكميات الفائضة اليومية' }));
     headerRow.push(this.items({ name: 'مبيعات' }));
     headerRow.push(this.items({ name: 'وجبة موظف' }));
     headerRow.push(this.items({ name: 'تعويض زبون' }));
