@@ -93,10 +93,16 @@
     [orderDates]="preOrders"
     [allowedNewOrderDates]="datesToAdd"
     [selectedDate]="selectedDate"
+    [deadlineDays]="orderDeadlineDays"
+    [deadlineLoading]="orderDeadlineLoading"
+    [deadlineNow]="orderDeadlineNow"
     (dateSelected)="selectOrderDate($event)"
     (exportRequested)="exportPdf()"
     (newOrderRequested)="startNewOrder($event)">
 </app-branch-date-actions>
+<p *ngIf="orderDeadlineError" role="alert" class="inventory-transfer-inbox" dir="rtl">
+    تعذر تحميل مهلة هذا النوع. أعد اختيار نوع الطلبية أو حدّث الصفحة.
+</p>
 <label *ngIf="isAdminAccount && selectedType?.id !== '5'
               && !isToAddMode && selectedPreOrder?.id">
   حالة استلام التاريخ المحدد:
@@ -115,7 +121,7 @@
 
 
 
-<ng-container *ngIf="selectedDate && selectedType.id != '5'">
+<ng-container *ngIf="selectedDate && selectedType.id != '5' && !orderDeadlineLoading && !isOrderDateExpired(selectedDate)">
     <div style="background-color: red; color: white; text-align: center;"
         *ngIf="checkIfHasEmptyOrder() && isToAddMode === false">يوجد منتجات جديده
         يجب اضافة كميتها

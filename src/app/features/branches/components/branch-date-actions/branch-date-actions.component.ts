@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { orderDateExpired } from '../../domain/order-deadline';
 
 /** Timestamp contract used by the branch date controls. */
 export interface BranchDateTimestamp {
@@ -29,6 +30,9 @@ export class BranchDateActionsComponent {
   @Input() orderDates: BranchOrderDateOption[] = [];
   @Input() allowedNewOrderDates: BranchOrderDateOption[] = [];
   @Input() selectedDate: BranchDateTimestamp | null = null;
+  @Input() deadlineDays: number | null = null;
+  @Input() deadlineLoading = false;
+  @Input() deadlineNow = new Date();
 
   @Output() readonly dateSelected = new EventEmitter<BranchOrderDateOption>();
   @Output() readonly exportRequested = new EventEmitter<void>();
@@ -36,5 +40,9 @@ export class BranchDateActionsComponent {
 
   isSelected(date: BranchDateTimestamp): boolean {
     return this.selectedDate?.seconds === date.seconds;
+  }
+
+  isExpired(date: BranchDateTimestamp): boolean {
+    return orderDateExpired(date.toDate(), this.deadlineDays, this.deadlineNow);
   }
 }

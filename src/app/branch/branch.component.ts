@@ -44,6 +44,7 @@ import { ApiService } from '../api.service';
 import { collectionNames } from '../Shareds';
 import { environment } from '../../env';
 import { PdfService } from '../pdf.service';
+import { orderDateExpired } from '../features/branches/domain/order-deadline';
 import { ConstraintChecker } from './constraint-checker';
 import { DailyReportsService } from '../dailyReports.service';
 import { from, map, retry, Subscription } from 'rxjs';
@@ -153,6 +154,53 @@ export class BranchComponent {
   blockedTransferUntil = 0;
   private stopIncomingTransfers?: () => void;
   private stopOutgoingTransfers?: () => void;
+  orderDeadlineDays: number | null = null;
+  orderDeadlineLoading = false;
+  orderDeadlineError = false;
+  orderDeadlineNow = new Date();
+
+  private async loadOrderDeadline(): Promise<void> {
+    const typeId = this.selectedType?.id;
+    this.orderDeadlineLoading = typeId !== '5';
+    this.orderDeadlineError = false;
+    this.orderDeadlineDays = null;
+    if (!typeId || typeId === '5') return;
+    try {
+      const snapshot = await getDocFromServer(doc(this.apiService.db, 'settings', `order_deadline_${typeId}`));
+      if (this.selectedType?.id !== typeId) return;
+      const rule = snapshot.data();
+      const days = Number(rule?.['graceDays']);
+      this.orderDeadlineDays = rule?.['enabled'] === true && rule?.['typeId'] === typeId &&
+        typeof rule?.['graceDays'] === 'number' &&
+        Number.isInteger(days) && days >= 0 && days <= 30 ? days : null;
+      this.orderDeadlineLoading = false;
+    } catch (error) {
+      console.error('Unable to load order deadline:', error);
+      // Leave date actions unavailable when the saved rule cannot be checked.
+      if (this.selectedType?.id === typeId) {
+        this.orderDeadlineLoading = true;
+        this.orderDeadlineError = true;
+      }
+    }
+  }
+
+  isOrderDateExpired(date: { toDate(): Date } | null | undefined): boolean {
+    return !!date && this.selectedType?.id !== '5' &&
+      orderDateExpired(date.toDate(), this.orderDeadlineDays);
+  }
+
+  private async maySaveOrderDate(): Promise<boolean> {
+    await this.loadOrderDeadline();
+    if (this.orderDeadlineLoading) {
+      alert('تعذر التحقق من مهلة الطلبية. أعد المحاولة.');
+      return false;
+    }
+    if (this.isOrderDateExpired(this.selectedDate)) {
+      alert('تم تجاوز المهلة لهذا التاريخ.');
+      return false;
+    }
+    return true;
+  }
   private outgoingVisibilityTimer?: ReturnType<typeof setTimeout>;
 
   private showRecentOutgoingTransfers(transfers: InventoryTransfer[]): void {
@@ -1147,6 +1195,7 @@ export class BranchComponent {
       await this.refreshExpiryWarnings();
       // A branch tab may remain open across a scheduled midnight.
       this.surveyCheckTimer = setInterval(() => {
+        this.orderDeadlineNow = new Date();
         void this.checkScheduledSurveys();
         void this.refreshExpiryWarnings();
         if (
@@ -1162,6 +1211,7 @@ export class BranchComponent {
   @HostListener('document:visibilitychange')
   onSurveyVisibilityChange(): void {
     if (document.visibilityState === 'visible') {
+      this.orderDeadlineNow = new Date();
       void this.checkScheduledSurveys();
       void this.refreshExpiryWarnings();
       if (this.blockedTransferDate && this.blockedTransferUntil <= Date.now()) {
@@ -1241,6 +1291,7 @@ export class BranchComponent {
    * 3. Commit the batch, then clear the local draft on success.
    */
   async saveUpdates() {
+    if (!(await this.maySaveOrderDate())) return;
     // STEP 1: Never mark a previous order complete while a receipt choice is blank.
     if (
       this.selectedType?.id !== this.reportMonthlyTypeId &&
@@ -1349,6 +1400,7 @@ export class BranchComponent {
   /// Add
   async addOrders(newProducts = false) {
     if (this.ordersToAdd.length === 0) return;
+    if (!(await this.maySaveOrderDate())) return;
 
     this.isLoading = true;
     // const db = getFirestore();
@@ -1498,6 +1550,7 @@ export class BranchComponent {
           // this.getConstraintsOnce();
         } else {
           await Promise.all([
+            this.loadOrderDeadline(),
             this.getDatesToAdd(),
             this.getPreOrders(),
             this.getSettings(),
@@ -1517,12 +1570,15 @@ export class BranchComponent {
               }
             });
           });
-          if (this.preOrders.length > 0) {
-            this.selectedPreOrder = this.preOrders[0];
-            this.selectedDate = this.preOrders[0].createdAt;
+          const firstAvailableOrder = this.preOrders.find((order: any) => !this.isOrderDateExpired(order.createdAt));
+          if (firstAvailableOrder && !this.orderDeadlineLoading) {
+            this.selectedPreOrder = firstAvailableOrder;
+            this.selectedDate = firstAvailableOrder.createdAt;
             // console.log(this.preOrders[0]);
 
             await this.onSelectDate(this.selectedPreOrder);
+          } else {
+            this.selectedPreOrder = null;
           }
           this.combineDataWithOrders();
         }
@@ -1840,6 +1896,7 @@ export class BranchComponent {
     }
   }
   async onSelectDate(order: any) {
+    if (this.orderDeadlineLoading || this.isOrderDateExpired(order?.createdAt)) return;
     this.selectedPreOrder = order;
 
     const selectedTimestamp = this.selectedPreOrder.createdAt;
@@ -1863,6 +1920,7 @@ export class BranchComponent {
         startTimestamp,
         endTimestamp,
       );
+      if (this.orderDeadlineLoading || this.isOrderDateExpired(selectedTimestamp)) return;
 
       // Update combined data with orders from selected date
 
@@ -1898,21 +1956,26 @@ export class BranchComponent {
   async onSelectTypeChange() {
     this.isLoading = true;
     this.preOrders = [];
+    this.selectedPreOrder = null;
+    this.branchOrders = [];
     this.combinedData = [];
     this.selectedDate = null;
+    this.orderDeadlineDays = null;
+    this.orderDeadlineLoading = this.selectedType.id !== '5';
 
     if (this.selectedType.id != '5') {
       await Promise.all([
+        this.loadOrderDeadline(),
         this.getDatesToAdd(),
         this.getProducts(),
         this.getPreOrders(),
         this.getSettings(),
       ]);
 
-      if (this.selectedPreOrder) {
+      if (this.preOrders.length > 0) {
         // this.selectedPreOrder = order
 
-        const selectedTimestamp = this.selectedPreOrder.createdAt;
+        const selectedTimestamp = this.preOrders[0].createdAt;
         this.isLoading = true;
         try {
           await Promise.all([
@@ -1932,11 +1995,14 @@ export class BranchComponent {
               }
             });
           });
-          if (this.preOrders.length > 0) {
-            this.selectedPreOrder = this.preOrders[0];
-            this.selectedDate = this.preOrders[0].createdAt;
+          const firstAvailableOrder = this.preOrders.find((order: any) => !this.isOrderDateExpired(order.createdAt));
+          if (firstAvailableOrder && !this.orderDeadlineLoading) {
+            this.selectedPreOrder = firstAvailableOrder;
+            this.selectedDate = firstAvailableOrder.createdAt;
 
             await this.onSelectDate(this.selectedPreOrder);
+          } else {
+            this.selectedPreOrder = null;
           }
           this.combineDataWithOrders();
           this.isLoading = false;
@@ -2261,6 +2327,7 @@ export class BranchComponent {
     this.isDraftSaved = false;
   }
   addNewOrder(date: any) {
+    if (this.orderDeadlineLoading || this.isOrderDateExpired(date)) return;
     if (
       this.isChangeStatus2() === true &&
       this.selectedType.id != this.reportMonthlyTypeId
