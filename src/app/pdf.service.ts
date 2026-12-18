@@ -577,9 +577,13 @@ export class PdfService {
       }
     }
 
-    console.log("finalRows", rows);
-
-
+    // Format PDF cells only; keep the report's source quantities unchanged.
+    const formattedRows = rows.map(row => row.map((cell: any, index: number) => {
+      if (index === 0 || cell.content === '' || cell.content === null || cell.content === undefined) return cell;
+      const quantity = Number(cell.content);
+      if (!Number.isFinite(quantity)) return cell;
+      return { ...cell, content: String(Number(quantity.toFixed(4))) };
+    }));
 
     const topHeader = [
       [
@@ -639,7 +643,7 @@ export class PdfService {
 
     autoTable(doc, {
       head: [...topHeader, ...topHeader2],
-      body: rows,
+      body: formattedRows,
       styles: {
         font: 'ARIAL',
         fontStyle: 'normal',

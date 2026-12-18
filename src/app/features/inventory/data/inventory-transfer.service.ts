@@ -24,6 +24,7 @@ export interface InventoryTransfer extends TransferDraft {
   status: 'pending' | 'accepted' | 'rejected' | 'expired';
   expiresAt: Timestamp;
   createdAt?: Timestamp;
+  respondedAt?: Timestamp;
   returnedQuantity?: number;
   returnOfTransferId?: string;
 }

@@ -153,6 +153,26 @@ export class BranchComponent {
   blockedTransferUntil = 0;
   private stopIncomingTransfers?: () => void;
   private stopOutgoingTransfers?: () => void;
+  private outgoingVisibilityTimer?: ReturnType<typeof setTimeout>;
+
+  private showRecentOutgoingTransfers(transfers: InventoryTransfer[]): void {
+    if (this.outgoingVisibilityTimer) clearTimeout(this.outgoingVisibilityTimer);
+    const now = Date.now();
+    const acceptedUntil = (item: InventoryTransfer) =>
+      (item.respondedAt?.toMillis() ?? item.createdAt?.toMillis() ?? 0) + 86400000;
+    this.outgoingTransfers = transfers.filter(item =>
+      item.status !== 'accepted' || acceptedUntil(item) > now,
+    );
+    const nextExpiry = Math.min(...this.outgoingTransfers
+      .filter(item => item.status === 'accepted')
+      .map(acceptedUntil));
+    if (Number.isFinite(nextExpiry)) {
+      this.outgoingVisibilityTimer = setTimeout(
+        () => this.showRecentOutgoingTransfers(transfers),
+        Math.max(1, nextExpiry - now + 1),
+      );
+    }
+  }
 
   isTransferLocked(productId: string): boolean {
     return Boolean(
@@ -419,6 +439,7 @@ export class BranchComponent {
   private watchTransfers(): void {
     this.stopIncomingTransfers?.();
     this.stopOutgoingTransfers?.();
+    if (this.outgoingVisibilityTimer) clearTimeout(this.outgoingVisibilityTimer);
     this.stopIncomingTransfers = this.inventoryTransfers.watchIncoming(
       this.branch.id,
       (transfers) => {
@@ -439,7 +460,7 @@ export class BranchComponent {
     this.stopOutgoingTransfers = this.inventoryTransfers.watchOutgoing(
       this.branch.id,
       (transfers) => {
-        this.outgoingTransfers = transfers;
+        this.showRecentOutgoingTransfers(transfers);
         if (
           this.dateToAddInDaily &&
           !this.isReadDailyMode &&
@@ -1761,6 +1782,7 @@ export class BranchComponent {
   ngOnDestroy(): void {
     this.stopIncomingTransfers?.();
     this.stopOutgoingTransfers?.();
+    if (this.outgoingVisibilityTimer) clearTimeout(this.outgoingVisibilityTimer);
     if (this.surveyCheckTimer) clearInterval(this.surveyCheckTimer);
     if (this.sub) this.sub.unsubscribe();
   }
