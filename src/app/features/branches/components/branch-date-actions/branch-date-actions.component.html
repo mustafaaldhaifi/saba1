@@ -1,10 +1,9 @@
 <section class="date-actions" dir="rtl">
   <div class="date-grid" *ngIf="orderDates.length">
     <button class="date-button" type="button" *ngFor="let item of orderDates"
-      (click)="dateSelected.emit(item)" [disabled]="deadlineLoading || isExpired(item.createdAt)" [class.selected]="isSelected(item.createdAt)">
+      (click)="dateSelected.emit(item)" [class.selected]="isSelected(item.createdAt)">
       <span class="calendar-icon" aria-hidden="true">▣</span>
       <span>{{ item.createdAt.toDate() | date:'mediumDate' }}</span>
-      <span *ngIf="isExpired(item.createdAt)">تم تجاوز المهلة</span>
     </button>
   </div>
 
@@ -17,10 +16,11 @@
 
   <div class="new-date-grid" *ngIf="allowedNewOrderDates.length">
     <button class="new-order-button" type="button" *ngFor="let item of allowedNewOrderDates"
-      (click)="newOrderRequested.emit(item.createdAt)" [disabled]="deadlineLoading || isExpired(item.createdAt)" [class.selected]="isSelected(item.createdAt)">
+      (click)="newOrderRequested.emit(item.createdAt)" [disabled]="submissionWindow(item.createdAt) !== 'open'" [class.selected]="isSelected(item.createdAt)">
       <span class="plus-icon" aria-hidden="true">+</span>
       <span>طلب جديد ليوم {{ item.createdAt.toDate() | date:'mediumDate' }}</span>
-      <span *ngIf="isExpired(item.createdAt)">تم تجاوز المهلة</span>
+      <span *ngIf="submissionWindow(item.createdAt) === 'expired'">تم تجاوز المهلة</span>
+      <span *ngIf="submissionWindow(item.createdAt) === 'early'">لم يبدأ موعد التسجيل</span>
     </button>
   </div>
 </section>

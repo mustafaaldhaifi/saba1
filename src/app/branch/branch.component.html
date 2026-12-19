@@ -90,20 +90,16 @@
     (dashboardRequested)="returnToDashboard()">
 </app-branch-header>
 <app-branch-date-actions
-    [orderDates]="preOrders"
-    [allowedNewOrderDates]="datesToAdd"
+    [orderDates]="selectedType?.id === '5' ? [] : preOrders"
+    [allowedNewOrderDates]="selectedType?.id === '5' ? [] : datesToAdd"
     [selectedDate]="selectedDate"
-    [deadlineDays]="orderDeadlineDays"
-    [deadlineLoading]="orderDeadlineLoading"
+    [isDailyInventory]="selectedType?.id === '5'"
     [deadlineNow]="orderDeadlineNow"
     (dateSelected)="selectOrderDate($event)"
     (exportRequested)="exportPdf()"
     (newOrderRequested)="startNewOrder($event)">
 </app-branch-date-actions>
-<p *ngIf="orderDeadlineError" role="alert" class="inventory-transfer-inbox" dir="rtl">
-    تعذر تحميل مهلة هذا النوع. أعد اختيار نوع الطلبية أو حدّث الصفحة.
-</p>
-<label *ngIf="isAdminAccount && selectedType?.id !== '5'
+<!-- <label *ngIf="isAdminAccount && selectedType?.id !== '5'
               && !isToAddMode && selectedPreOrder?.id">
   حالة استلام التاريخ المحدد:
   <select
@@ -114,14 +110,14 @@
     <option value="0">لم يُسجّل الاستلام</option>
     <option value="1">تم الاستلام</option>
   </select>
-</label>
+</label> -->
 
 <app-branch-order-context [selectedDate]="selectedDate" [branchName]="selectedBranchName"></app-branch-order-context>
 
 
 
 
-<ng-container *ngIf="selectedDate && selectedType.id != '5' && !orderDeadlineLoading && !isOrderDateExpired(selectedDate)">
+<ng-container *ngIf="selectedDate && selectedType.id != '5'">
     <div style="background-color: red; color: white; text-align: center;"
         *ngIf="checkIfHasEmptyOrder() && isToAddMode === false">يوجد منتجات جديده
         يجب اضافة كميتها
