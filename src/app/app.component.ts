@@ -7,7 +7,7 @@ import { AuthService } from './core/auth/auth.service';
   templateUrl: './app.component.html', styleUrls: ['./app.component.css']
 })
 export class AppComponent {
-  title = 'saba1';
+  title = 'Inventory';
   // Start one shared session listener. Guards handle initial navigation.
   constructor(readonly auth: AuthService) {}
 }
