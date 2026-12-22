@@ -25,14 +25,18 @@ export class BranchAccountReaderService {
    * 2. Reject missing or archived branches before returning their identity.
    */
   async findByAccountName(accountName: string): Promise<AccountBranch> {
-    const normalizedName = accountName.charAt(0).toUpperCase() + accountName.slice(1).toLowerCase();
+    const loginName = accountName.trim().toLowerCase();
+    const legacyName = loginName.charAt(0).toUpperCase() + loginName.slice(1);
     // STEP 1: Preserve the existing email prefix when an administrator renames a branch.
     let snapshot = await this.api.getData(collectionNames.branches, [
-      where('loginName', '==', normalizedName),
+      where('loginName', '==', loginName),
       limit(1)
     ]);
+    if (snapshot.empty && legacyName !== loginName) snapshot = await this.api.getData(collectionNames.branches, [
+      where('loginName', '==', legacyName), limit(1)
+    ]);
     if (snapshot.empty) snapshot = await this.api.getData(collectionNames.branches, [
-      where('name', '==', normalizedName), limit(1)
+      where('name', '==', legacyName), limit(1)
     ]);
 
     // STEP 2: Archived accounts must not resolve to an active branch.

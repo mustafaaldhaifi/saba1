@@ -345,14 +345,18 @@ export class SurveyService {
    */
   async getBranchId(accountName: string): Promise<string> {
     // STEP 1: Display names may change while the email prefix stays fixed.
-    const name = accountName.charAt(0).toUpperCase() + accountName.slice(1).toLowerCase();
-    const byLogin = await getDocs(query(
+    const loginName = accountName.trim().toLowerCase();
+    const legacyName = loginName.charAt(0).toUpperCase() + loginName.slice(1);
+    let result = await getDocs(query(
       collection(this.firebase.db, 'branches'),
-      where('loginName', '==', name)
+      where('loginName', '==', loginName)
     ));
-    const result = byLogin.empty ? await getDocs(query(
-      collection(this.firebase.db, 'branches'), where('name', '==', name)
-    )) : byLogin;
+    if (result.empty && legacyName !== loginName) result = await getDocs(query(
+      collection(this.firebase.db, 'branches'), where('loginName', '==', legacyName)
+    ));
+    if (result.empty) result = await getDocs(query(
+      collection(this.firebase.db, 'branches'), where('name', '==', legacyName)
+    ));
     // STEP 2: Do not grant survey access to archived branches.
     if (result.empty || result.docs[0].data()['status'] === 'archived') {
       throw new Error('الفرع غير متاح أو تم تعطيل حسابه.');
