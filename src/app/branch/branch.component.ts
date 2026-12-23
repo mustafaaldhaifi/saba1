@@ -168,14 +168,14 @@ export class BranchComponent {
   private showRecentOutgoingTransfers(transfers: InventoryTransfer[]): void {
     if (this.outgoingVisibilityTimer) clearTimeout(this.outgoingVisibilityTimer);
     const now = Date.now();
-    const acceptedUntil = (item: InventoryTransfer) =>
+    const respondedUntil = (item: InventoryTransfer) =>
       (item.respondedAt?.toMillis() ?? item.createdAt?.toMillis() ?? 0) + 86400000;
     this.outgoingTransfers = transfers.filter(item =>
-      item.status !== 'accepted' || acceptedUntil(item) > now,
+      (item.status !== 'accepted' && item.status !== 'rejected') || respondedUntil(item) > now,
     );
     const nextExpiry = Math.min(...this.outgoingTransfers
-      .filter(item => item.status === 'accepted')
-      .map(acceptedUntil));
+      .filter(item => item.status === 'accepted' || item.status === 'rejected')
+      .map(respondedUntil));
     if (Number.isFinite(nextExpiry)) {
       this.outgoingVisibilityTimer = setTimeout(
         () => this.showRecentOutgoingTransfers(transfers),
