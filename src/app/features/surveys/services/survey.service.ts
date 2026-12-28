@@ -23,32 +23,68 @@ export class SurveyService {
     private readonly bans: SurveyBanService
   ) {}
 
-  /** Sum saved automatic daily adjustments for the seven report dates ending on this weekly occurrence. */
   async getWeeklyDailyExcess(branchId: string, survey: Survey, occurrenceDate: string): Promise<Record<string, number>> {
-    const schedule = scheduleForOccurrence(survey, occurrenceDate);
-    if (survey.kind !== 'inventory' || schedule.type !== 'weekly') return {};
-    const previous = previousDueDate(schedule, occurrenceDate);
-    const startDate = new Date(`${previous}T00:00:00Z`);
-    startDate.setUTCDate(startDate.getUTCDate() + 1);
-    const [year, month, day] = [startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate()];
-    const [endYear, endMonth, endDay] = occurrenceDate.split('-').map(Number);
-    const reports = await getDocs(query(
-      collection(this.firebase.db, collectionNames.dailyReports),
-      where('branchId', '==', branchId),
-      where('typeId', '==', survey.inventory?.typeId ?? '5'),
-      where('date', '>=', Timestamp.fromDate(new Date(year, month, day))),
-      where('date', '<', Timestamp.fromDate(new Date(endYear, endMonth - 1, endDay + 1)))
-    ));
-    const totals: Record<string, number> = {};
-    for (const report of reports.docs) {
-      const { productId, dailyExcessQuantity } = report.data();
-      if (!productId) continue;
-      const amount = Number(dailyExcessQuantity || 0);
-      if (Number.isFinite(amount) && amount > 0) totals[productId] = (totals[productId] || 0) + amount;
-    }
-    return totals;
+    const { excess } = await this.getWeeklyInventory(branchId, survey, occurrenceDate, false);
+    return excess;
   }
 
+  /**
+   * Load weekly inventory context without changing the existing excess window.
+   * 1. Skip other schedules and resolve the two overlapping seven-day windows.
+   * 2. Read reports once and fetch the exact previous response only when saving.
+   * 3. Aggregate by product and retain only submitted differences.
+   */
+  private async getWeeklyInventory(branchId: string, survey: Survey, occurrenceDate: string, includeHistory = true) {
+    // STEP 1: Excess ends today, while damage and compensation end yesterday.
+    const excess: Record<string, number> = {};
+    const totals: Record<string, { weeklyDamaged: number; weeklyFreeIncrease: number }> = {};
+    const schedule = scheduleForOccurrence(survey, occurrenceDate);
+    if (survey.kind !== 'inventory' || schedule.type !== 'weekly') return { excess, history: (_id: string) => ({}) };
+    const previous = previousDueDate(schedule, occurrenceDate);
+    const [year, month, day] = occurrenceDate.split('-').map(Number);
+    // NOTE: Daily inventory uses Riyadh midnight. Preserve local boundaries for legacy excess.
+    const today = new Date(`${occurrenceDate}T00:00:00+03:00`);
+    const excessStart = new Date(year, month - 1, day - 6);
+    const historyStart = new Date(`${previous}T00:00:00+03:00`);
+    const start = includeHistory && historyStart < excessStart ? historyStart : excessStart;
+
+    // STEP 2: The live count preview only needs excess.
+    const [reports, prior] = await Promise.all([
+      getDocs(query(
+        collection(this.firebase.db, collectionNames.dailyReports),
+        where('branchId', '==', branchId),
+        where('typeId', '==', survey.inventory?.typeId ?? '5'),
+        where('date', '>=', Timestamp.fromDate(start)),
+        where('date', '<', Timestamp.fromDate(new Date(year, month - 1, day + 1)))
+      )),
+      includeHistory ? getDoc(doc(this.firebase.db, 'surveyResponses', this.buildResponseId(survey.id, branchId, previous))) : null
+    ]);
+
+    // STEP 3: Use report timestamps to exclude the opposite endpoint for each window.
+    for (const report of reports.docs) {
+      const { productId, date, dailyExcessQuantity, dameged, damaged, freeIncrease } = report.data();
+      if (!productId) continue;
+      const time = date.toMillis();
+      const amount = Number(dailyExcessQuantity || 0);
+      if (time >= excessStart.getTime() && Number.isFinite(amount) && amount > 0) {
+        excess[productId] = (excess[productId] || 0) + amount;
+      }
+      if (!includeHistory || time < historyStart.getTime() || time >= today.getTime()) continue;
+      const row = totals[productId] ??= { weeklyDamaged: 0, weeklyFreeIncrease: 0 };
+      const loss = Number(dameged ?? damaged);
+      const compensation = Number(freeIncrease);
+      if (Number.isFinite(loss)) row.weeklyDamaged += loss;
+      if (Number.isFinite(compensation)) row.weeklyFreeIncrease += compensation;
+    }
+    const response = prior?.data() as SurveyResponse | undefined;
+    const answers = response?.status === 'submitted' ? response.inventoryAnswers : undefined;
+    const history = (id: string) => ({
+      weeklyDamaged: totals[id]?.weeklyDamaged ?? 0,
+      weeklyFreeIncrease: totals[id]?.weeklyFreeIncrease ?? 0,
+      previousWeekDifference: answers?.[id]?.difference ?? null
+    });
+    return { excess, history };
+  }
 
   /**
    * Loads stocktaking products and their latest daily balances.
@@ -88,12 +124,12 @@ export class SurveyService {
 
   /**
    * Saves a complete product count once for this branch and occurrence.
-   * 1. Validate the fixed counts and current occurrence access.
+   * 1. Validate counts and access, then snapshot weekly inventory history.
    * 2. Lock counts in the existing response document within a transaction.
    */
   async saveInventoryCounts(branchId: string, survey: Survey, occurrenceDate: string,
     inventoryAnswers: Record<string, InventorySurveyAnswer>, userId: string): Promise<void> {
-    // STEP 1: Only complete, nonnegative counts may become immutable.
+    // STEP 1: Load weekly history only after validating counts and access.
     const entries = Object.values(inventoryAnswers);
     const referenceDate = entries[0]?.referenceDate;
     if (!entries.length || entries.some(answer => answer.actualQuantity === null ||
@@ -104,9 +140,9 @@ export class SurveyService {
       throw new Error('أكمل الكمية الموجودة لكل صنف قبل الحفظ.');
     }
     await this.ensureOccurrenceAccess(branchId, survey.id, occurrenceDate);
-    const weeklyExcess = await this.getWeeklyDailyExcess(branchId, survey, occurrenceDate);
+    const { excess, history } = await this.getWeeklyInventory(branchId, survey, occurrenceDate);
     const savedAnswers = Object.fromEntries(Object.entries(inventoryAnswers).map(([id, answer]) => [id, {
-      ...answer, weeklyDailyExcess: weeklyExcess[id] || 0
+      ...answer, ...history(id), weeklyDailyExcess: excess[id] || 0
     }]));
     // STEP 2: A second tab or retry cannot replace already locked quantities.
     const reference = doc(this.firebase.db, 'surveyResponses', this.buildResponseId(survey.id, branchId, occurrenceDate));
@@ -152,7 +188,7 @@ export class SurveyService {
 
   /**
    * Submits a product survey and applies positive differences to the latest daily inventory.
-   * 1. Check occurrence access, counts, and deficit explanations.
+   * 1. Check access, counts and explanations, then refresh weekly history.
    * 2. Read the latest report and related stock documents from the server.
    * 3. Recheck the reference, response status, and closing balances in a transaction.
    * 4. Apply surplus, submit the response, and consume a matching attempt atomically.
@@ -161,7 +197,7 @@ export class SurveyService {
     branchId: string, survey: Survey, occurrenceDate: string,
     inventoryAnswers: Record<string, InventorySurveyAnswer>, userId: string
   ): Promise<void> {
-    // STEP 1: Refuse an expired occurrence without an active administrative grant.
+    // STEP 1: Validate occurrence access and counts before refreshing weekly history.
     await this.ensureOccurrenceAccess(branchId, survey.id, occurrenceDate);
     const typeId = survey.inventory?.typeId ?? '5';
     const entries = Object.entries(inventoryAnswers);
@@ -171,7 +207,7 @@ export class SurveyService {
       (answer.difference !== null && answer.difference < 0 && !answer.reason.trim())
     )) throw new Error('أكمل أعداد الأصناف وأسباب العجز قبل الإرسال.');
     const referenceDate = entries[0][1].referenceDate;
-    const weeklyExcess = await this.getWeeklyDailyExcess(branchId, survey, occurrenceDate);
+    const { excess, history } = await this.getWeeklyInventory(branchId, survey, occurrenceDate);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate) || entries.some(([, answer]) => answer.referenceDate !== referenceDate)) {
       throw new Error('تاريخ الجرد المرجعي غير صحيح. حدّث الاستبيان.');
     }
@@ -313,7 +349,7 @@ export class SurveyService {
       });
       if (updateMarker) transaction.update(doc(this.firebase.db, collectionNames.dailyReportsUpdates, updateMarker.id), withActivityId({ updatedAt: serverTimestamp() }));
       const appliedAnswers = Object.fromEntries(entries.map(([id, answer]) => [id, {
-        ...answer, weeklyDailyExcess: weeklyExcess[id] || 0,
+        ...answer, ...history(id), weeklyDailyExcess: excess[id] || 0,
         appliedSurplus: Math.max(0, answer.difference ?? 0)
       }]));
       transaction.set(responseRef, withActivityId({

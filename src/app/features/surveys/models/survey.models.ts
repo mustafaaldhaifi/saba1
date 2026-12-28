@@ -106,6 +106,9 @@ export interface InventorySurveyAnswer {
   referenceDate: string;
   appliedSurplus?: number;
   weeklyDailyExcess?: number;
+  previousWeekDifference?: number | null;
+  weeklyDamaged?: number;
+  weeklyFreeIncrease?: number;
 }
 
 /** Only the latest scheduled occurrence is required. */
