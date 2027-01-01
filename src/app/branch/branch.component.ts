@@ -845,7 +845,11 @@ export class BranchComponent {
           ),
           and(
             where('action', 'in', ['max_value', 'default_value', 'lock']),
-            where('branchIds', 'array-contains', this.branch.id),
+            or(
+              // An empty list applies to all branches in the current activity.
+              where('branchIds', '==', []),
+              where('branchIds', 'array-contains', this.branch.id),
+            ),
           ),
         ) as unknown as QueryConstraint, // تحويل النوع ليتوافق مع TypeScript
       ];
