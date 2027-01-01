@@ -5663,10 +5663,10 @@ export class BranchComponent {
     }
   }
   isSelectedTypeAllowed(): boolean {
-    if (!this.selectedPreOrder.hasOwnProperty('updatedFromUser')) {
-      // الكود هنا سيعمل فقط إذا كان الحقل موجوداً فعلياً
-      // console.log("NO EDITed");
+    // A branch's first order has no previous order to check for edits.
+    if (!this.selectedPreOrder) return this.isToAddMode;
 
+    if (!this.selectedPreOrder.hasOwnProperty('updatedFromUser')) {
       return true;
     }
     if (this.allowableEdits) {
